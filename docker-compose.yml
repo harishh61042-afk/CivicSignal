@@ -1,0 +1,102 @@
+name: civicsignal
+services:
+  postgres:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-civicsignal}
+      POSTGRES_USER: ${POSTGRES_USER:-civicsignal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run scripts/setup.ps1 to generate .env secrets}
+    ports:
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5433}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-civicsignal} -d ${POSTGRES_DB:-civicsignal}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  ai-service:
+    build: ./apps/ai-service
+    environment:
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Run scripts/setup.ps1 to generate .env secrets}
+      AI_MODEL_NAME: ${AI_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}
+      AI_MODEL_CACHE: /models
+      MAX_IMAGE_BYTES: 10485760
+    volumes:
+      - model-cache:/models
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-civicsignal}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-civicsignal}
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Run scripts/setup.ps1 to generate .env secrets}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Run scripts/setup.ps1 to generate .env secrets}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:5173}
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Run scripts/setup.ps1 to generate .env secrets}
+      UPLOAD_DIR: /data/uploads
+      MAIL_HOST: mailpit
+      MAIL_PORT: 1025
+      MAIL_FROM: ${MAIL_FROM:-no-reply@civicsignal.local}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@civicsignal.local}
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - uploads:/data/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api/v1}
+        VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-}
+    ports:
+      - "127.0.0.1:5173:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports:
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
+    expose:
+      - "1025"
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  uploads:
+  model-cache:

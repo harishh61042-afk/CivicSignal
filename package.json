@@ -1,0 +1,30 @@
+{
+  "name": "civicsignal",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/web",
+    "apps/api"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --workspace @civicsignal/api run start:dev",
+    "dev:web": "npm --workspace @civicsignal/web run dev -- --host 0.0.0.0",
+    "build": "npm run build --workspace @civicsignal/api && npm run build --workspace @civicsignal/web",
+    "test": "npm run test --workspace @civicsignal/api && npm run test --workspace @civicsignal/web",
+    "lint": "npm run lint --workspace @civicsignal/api && npm run lint --workspace @civicsignal/web",
+    "typecheck": "npm run typecheck --workspace @civicsignal/api && npm run typecheck --workspace @civicsignal/web",
+    "test:e2e": "playwright test",
+    "test:e2e:install": "playwright install chromium"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.0",
+    "concurrently": "^9.2.1",
+    "eslint": "10.16.0",
+    "jest-util": "29.7.0",
+    "typescript-eslint": "8.74.0"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}
