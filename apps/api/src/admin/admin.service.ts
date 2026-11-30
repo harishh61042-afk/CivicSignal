@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DataSource } from 'typeorm';
 import * as argon2 from 'argon2';
 import { createHash, randomBytes } from 'node:crypto';
-import { SessionUser } from '../common';
+import { SessionUser, unwrapQueryRows } from '../common';
 import { MailService } from '../mail/mail.service';
 import { CreateDepartmentDto, CreateWorkerDto, UpdateCategoryDto, UpdateWorkerDto } from './admin.dto';
 
@@ -21,7 +21,7 @@ export class AdminService {
     const department = await this.db.query('SELECT id FROM departments WHERE id=$1 AND active=true',[dto.departmentId]);
     if (!department.length) throw new BadRequestException('Select an active municipal department.');
     const passwordHash = await argon2.hash(randomBytes(48).toString('base64'),{ type: argon2.argon2id });
-    const rows = await this.db.query(`INSERT INTO users(email,password_hash,full_name,role,department_id) VALUES($1,$2,$3,'field_worker',$4) RETURNING id,email,full_name AS "fullName"`,[email,passwordHash,dto.fullName.trim(),dto.departmentId]);
+    const rows = unwrapQueryRows<{id:string;email:string;fullName:string}>(await this.db.query(`INSERT INTO users(email,password_hash,full_name,role,department_id) VALUES($1,$2,$3,'field_worker',$4) RETURNING id,email,full_name AS "fullName"`,[email,passwordHash,dto.fullName.trim(),dto.departmentId]));
     const worker = rows[0];
     await this.db.query('INSERT INTO worker_profiles(user_id,specializations,service_area) VALUES($1,$2,$3)',[worker.id,dto.specializations,dto.serviceArea?.trim() || null]);
     await this.db.query('INSERT INTO notification_preferences(user_id) VALUES($1)',[worker.id]);
@@ -52,7 +52,7 @@ export class AdminService {
 
   async createDepartment(actor: SessionUser,dto: CreateDepartmentDto) {
     try {
-      const rows = await this.db.query('INSERT INTO departments(name,description) VALUES($1,$2) RETURNING id,name,description,active',[dto.name.trim(),dto.description?.trim() || '']);
+      const rows = unwrapQueryRows<{id:string;name:string;description:string;active:boolean}>(await this.db.query('INSERT INTO departments(name,description) VALUES($1,$2) RETURNING id,name,description,active',[dto.name.trim(),dto.description?.trim() || '']));
       await this.audit(actor.id,'department.created','department',rows[0].id);
       return rows[0];
     } catch (error) {
@@ -64,7 +64,7 @@ export class AdminService {
   async categories() { return this.db.query(`SELECT c.key,c.label,c.department_id AS "departmentId",d.name AS department,c.active FROM issue_categories c LEFT JOIN departments d ON d.id=c.department_id ORDER BY c.label`); }
 
   async updateCategory(actor: SessionUser,key: string,dto: UpdateCategoryDto) {
-    const rows = await this.db.query('UPDATE issue_categories SET department_id=$2 WHERE key=$1 RETURNING key,label,department_id AS "departmentId"',[key,dto.departmentId]);
+    const rows = unwrapQueryRows<{key:string;label:string;departmentId:string|null}>(await this.db.query('UPDATE issue_categories SET department_id=$2 WHERE key=$1 RETURNING key,label,department_id AS "departmentId"',[key,dto.departmentId]));
     if (!rows.length) throw new NotFoundException('Issue category not found.');
     await this.audit(actor.id,'category.department_changed','issue_category',undefined,{key,departmentId:dto.departmentId});
     return rows[0];

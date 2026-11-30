@@ -2,13 +2,17 @@ from __future__ import annotations
 
 import hmac
 import os
+import asyncio
+import tempfile
+import threading
 from functools import lru_cache
 from io import BytesIO
+from pathlib import Path
 from typing import Annotated
 
 import cv2
 import numpy as np
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
@@ -18,6 +22,12 @@ MODEL_NAME = os.getenv("AI_MODEL_NAME", "sentence-transformers/all-MiniLM-L6-v2"
 MODEL_CACHE = os.getenv("AI_MODEL_CACHE", "./model-cache")
 SERVICE_TOKEN = os.getenv("AI_SERVICE_TOKEN", "")
 MAX_IMAGE_BYTES = int(os.getenv("MAX_IMAGE_BYTES", "10485760"))
+VOICE_MODEL_PATH = os.getenv("VOICE_MODEL_PATH", "")
+MAX_AUDIO_BYTES = int(os.getenv("MAX_AUDIO_BYTES", "10485760"))
+MAX_AUDIO_SECONDS = 60
+VOICE_LANGUAGES = {"en": "English", "te": "Telugu", "hi": "Hindi"}
+VOICE_MODEL_LOCK = threading.Lock()
+VOICE_SEMAPHORE = asyncio.Semaphore(1)
 
 CATEGORY_PROTOTYPES: dict[str, tuple[str, ...]] = {
     "road_damage": (
@@ -70,6 +80,30 @@ def load_model() -> SentenceTransformer:
     return SentenceTransformer(MODEL_NAME, cache_folder=MODEL_CACHE, device="cpu")
 
 
+_voice_model = None
+
+
+def load_voice_model():
+    global _voice_model
+    model_path = Path(VOICE_MODEL_PATH) if VOICE_MODEL_PATH else None
+    if model_path is None or not (model_path / "model.bin").is_file():
+        return None
+    with VOICE_MODEL_LOCK:
+        if _voice_model is not None:
+            return _voice_model
+        from faster_whisper import WhisperModel
+
+        _voice_model = WhisperModel(
+            str(model_path),
+            device="cpu",
+            compute_type="int8",
+            cpu_threads=max(1, min(4, os.cpu_count() or 1)),
+            num_workers=1,
+            local_files_only=True,
+        )
+        return _voice_model
+
+
 def require_service_token(value: Annotated[str | None, Header(alias="x-service-token")] = None) -> None:
     if not SERVICE_TOKEN or value is None or not hmac.compare_digest(value, SERVICE_TOKEN):
         raise HTTPException(status_code=401, detail="Service authentication failed")
@@ -98,6 +132,77 @@ def health() -> dict[str, str | bool]:
 def model_health() -> dict[str, str | bool]:
     load_model()
     return {"status": "ready", "model": MODEL_NAME, "device": "cpu"}
+
+
+@app.get("/voice/status", dependencies=[Depends(require_service_token)])
+def voice_status() -> dict[str, object]:
+    model_path = Path(VOICE_MODEL_PATH) if VOICE_MODEL_PATH else None
+    available = bool(model_path and (model_path / "model.bin").is_file())
+    return {
+        "available": available,
+        "languages": list(VOICE_LANGUAGES.keys()),
+        "model": "faster-whisper tiny multilingual, local CPU" if available else None,
+        "notice": "Audio is processed locally and temporary files are deleted after transcription." if available else "No local voice model is configured. Text reporting remains available.",
+    }
+
+
+@app.post("/transcribe", dependencies=[Depends(require_service_token)])
+async def transcribe_audio(audio: UploadFile = File(...), language: str = Form(...)) -> dict[str, object]:
+    if language not in VOICE_LANGUAGES:
+        raise HTTPException(status_code=422, detail="Choose English, Telugu or Hindi for transcription.")
+    mime_type = (audio.content_type or "").split(";", 1)[0].lower()
+    suffixes = {"audio/webm": ".webm", "audio/ogg": ".ogg", "audio/mp4": ".mp4", "audio/mpeg": ".mp3", "audio/wav": ".wav", "audio/x-wav": ".wav"}
+    if mime_type not in suffixes:
+        raise HTTPException(status_code=415, detail="Upload a supported WebM, Ogg, MP4, MP3 or WAV recording.")
+    content = await audio.read(MAX_AUDIO_BYTES + 1)
+    await audio.close()
+    if not content or len(content) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Voice recordings must be smaller than 10 MB.")
+    model = await asyncio.to_thread(load_voice_model)
+    if model is None:
+        raise HTTPException(status_code=503, detail="No local voice model is configured. You can submit the report using text instead.")
+    path = ""
+    try:
+        with tempfile.NamedTemporaryFile(prefix="civicsignal-voice-", suffix=suffixes[mime_type], delete=False) as temporary:
+            temporary.write(content)
+            path = temporary.name
+        try:
+            import av
+
+            with av.open(path, mode="r") as container:
+                duration = container.duration / av.time_base if container.duration is not None else None
+        except Exception as error:
+            raise HTTPException(status_code=400, detail="The recording could not be decoded.") from error
+        if duration is None or duration <= 0 or duration > MAX_AUDIO_SECONDS:
+            raise HTTPException(status_code=400, detail="Recordings must be between 1 and 60 seconds.")
+
+        def run_transcription():
+            segments, information = model.transcribe(
+                path,
+                language=language,
+                beam_size=1,
+                vad_filter=True,
+                condition_on_previous_text=False,
+            )
+            transcript = " ".join(segment.text.strip() for segment in segments).strip()
+            return transcript, information.language
+
+        async with VOICE_SEMAPHORE:
+            transcript, detected_language = await asyncio.to_thread(run_transcription)
+        return {
+            "transcript": transcript,
+            "language": detected_language,
+            "languageLabel": VOICE_LANGUAGES[language],
+            "durationSeconds": round(duration, 1),
+            "model": "faster-whisper tiny multilingual",
+            "reviewRequired": True,
+        }
+    finally:
+        if path:
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
 
 
 @app.post("/classify", dependencies=[Depends(require_service_token)])

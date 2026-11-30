@@ -1,0 +1,42 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { api } from './api';
+import { useAuth } from './auth';
+
+const messages={
+  en:{language:'Language',english:'English',telugu:'తెలుగు',hindi:'हिन्दी',workspace:'Workspace',overview:'Overview',reportIssue:'Report an issue',reports:'Issue reports',myReports:'My reports',assignedTasks:'Assigned tasks',nearby:'Nearby issues',fieldWorkers:'Field workers',duplicateReview:'Duplicate review',analytics:'Analytics & reports',issueHotspots:'Issue hotspots',responseTargets:'Response targets',routePlanning:'Route sequence',predictiveMaintenance:'Predictive maintenance',dataRequests:'Data requests',auditHistory:'Audit history',notifications:'Notifications',accountSettings:'Account settings',signOut:'Sign out',immediateDanger:'Immediate danger?',helpGuide:'Read the help guide',openWorkspace:'Open workspace',signIn:'Sign in',createAccount:'Create account',transparency:'Transparency',privacy:'Privacy',skipContent:'Skip to content',saveDraft:'Save draft',resumeDraft:'Resume draft',deleteDraft:'Delete draft',submitReport:'Submit report',search:'Search',filter:'Filter',clearFilters:'Clear filters',refresh:'Refresh',cancel:'Cancel',close:'Close',retry:'Retry'},
+  te:{language:'భాష',english:'English',telugu:'తెలుగు',hindi:'हिन्दी',workspace:'కార్యస్థలం',overview:'సారాంశం',reportIssue:'సమస్యను నివేదించండి',reports:'సమస్య నివేదికలు',myReports:'నా నివేదికలు',assignedTasks:'కేటాయించిన పనులు',nearby:'సమీప సమస్యలు',fieldWorkers:'క్షేత్ర సిబ్బంది',duplicateReview:'నకిలీ సమీక్ష',analytics:'విశ్లేషణ మరియు నివేదికలు',issueHotspots:'సమస్య ప్రాంతాలు',responseTargets:'ప్రతిస్పందన లక్ష్యాలు',routePlanning:'మార్గ క్రమం',predictiveMaintenance:'ముందస్తు నిర్వహణ',dataRequests:'డేటా అభ్యర్థనలు',auditHistory:'ఆడిట్ చరిత్ర',notifications:'నోటిఫికేషన్‌లు',accountSettings:'ఖాతా సెట్టింగ్‌లు',signOut:'సైన్ అవుట్',immediateDanger:'తక్షణ ప్రమాదమా?',helpGuide:'సహాయ మార్గదర్శిని చూడండి',openWorkspace:'కార్యస్థలాన్ని తెరవండి',signIn:'సైన్ ఇన్',createAccount:'ఖాతా సృష్టించండి',transparency:'పారదర్శకత',privacy:'గోప్యత',skipContent:'విషయానికి వెళ్లండి',saveDraft:'చిత్తుప్రతిని సేవ్ చేయండి',resumeDraft:'చిత్తుప్రతిని కొనసాగించండి',deleteDraft:'చిత్తుప్రతిని తొలగించండి',submitReport:'నివేదికను సమర్పించండి',search:'వెతకండి',filter:'వడపోత',clearFilters:'వడపోతలను తొలగించండి',refresh:'రిఫ్రెష్',cancel:'రద్దు',close:'మూసివేయండి',retry:'మళ్లీ ప్రయత్నించండి'},
+  hi:{language:'भाषा',english:'English',telugu:'తెలుగు',hindi:'हिन्दी',workspace:'कार्यस्थल',overview:'अवलोकन',reportIssue:'समस्या की रिपोर्ट करें',reports:'समस्या रिपोर्ट',myReports:'मेरी रिपोर्ट',assignedTasks:'सौंपे गए कार्य',nearby:'आसपास की समस्याएँ',fieldWorkers:'फील्ड कर्मचारी',duplicateReview:'डुप्लिकेट समीक्षा',analytics:'विश्लेषण और रिपोर्ट',issueHotspots:'समस्या क्षेत्र',responseTargets:'प्रतिक्रिया लक्ष्य',routePlanning:'मार्ग क्रम',predictiveMaintenance:'पूर्वानुमानित रखरखाव',dataRequests:'डेटा अनुरोध',auditHistory:'ऑडिट इतिहास',notifications:'सूचनाएँ',accountSettings:'खाता सेटिंग',signOut:'साइन आउट',immediateDanger:'तत्काल खतरा?',helpGuide:'सहायता मार्गदर्शिका पढ़ें',openWorkspace:'कार्यस्थल खोलें',signIn:'साइन इन',createAccount:'खाता बनाएँ',transparency:'पारदर्शिता',privacy:'गोपनीयता',skipContent:'मुख्य सामग्री पर जाएँ',saveDraft:'ड्राफ्ट सहेजें',resumeDraft:'ड्राफ्ट फिर शुरू करें',deleteDraft:'ड्राफ्ट हटाएँ',submitReport:'रिपोर्ट जमा करें',search:'खोजें',filter:'फ़िल्टर',clearFilters:'फ़िल्टर हटाएँ',refresh:'रीफ़्रेश',cancel:'रद्द करें',close:'बंद करें',retry:'फिर प्रयास करें'},
+} as const;
+
+const reportMessages={
+  en:{reportPageTitle:'Report a public issue',reportPageIntro:'Share enough detail for a municipal reviewer to locate and assess the problem.',describeIssue:'Describe the issue',issueTitle:'Issue title',issueDescription:'Description',landmark:'Nearby landmark',additionalDetails:'Additional details',chooseCategory:'Choose a category',categoryHelp:'AI can suggest a category. Review it and confirm or select another.',issueCategory:'Issue category',suggestCategory:'Suggest category',addPhotographs:'Add photographs',photoHelp:'Use a clear photo of the public issue. Up to five photos, 10 MB each.',pinLocation:'Pin the location',locationHelp:'Choose the issue location, not your current position if those differ.',currentLocation:'Use current location',latitude:'Latitude',longitude:'Longitude',transcribeVoice:'Voice note transcription',spokenLanguage:'Spoken language',reviewTranscription:'Review and edit the transcription',insertTranscription:'Insert reviewed text',recordVoice:'Record up to 60 seconds',savePrivateDraft:'Private drafts on this device'},
+  te:{reportPageTitle:'ప్రజా సమస్యను నివేదించండి',reportPageIntro:'సమస్యను గుర్తించి అంచనా వేయడానికి అవసరమైన వివరాలను పంచుకోండి.',describeIssue:'సమస్యను వివరించండి',issueTitle:'సమస్య శీర్షిక',issueDescription:'వివరణ',landmark:'సమీప గుర్తింపు స్థలం',additionalDetails:'అదనపు వివరాలు',chooseCategory:'వర్గాన్ని ఎంచుకోండి',categoryHelp:'AI వర్గాన్ని సూచించగలదు. పరిశీలించి నిర్ధారించండి లేదా మరొకదాన్ని ఎంచుకోండి.',issueCategory:'సమస్య వర్గం',suggestCategory:'వర్గాన్ని సూచించండి',addPhotographs:'ఫోటోలను జోడించండి',photoHelp:'ప్రజా సమస్యకు స్పష్టమైన ఫోటోను జోడించండి. ఐదు ఫోటోలు, ఒక్కొక్కటి 10 MB వరకు.',pinLocation:'స్థానాన్ని గుర్తించండి',locationHelp:'సమస్య ఉన్న ప్రదేశాన్ని ఎంచుకోండి; మీ ప్రస్తుత స్థానం వేరైతే దానిని ఎంచుకోవద్దు.',currentLocation:'ప్రస్తుత స్థానాన్ని ఉపయోగించండి',latitude:'అక్షాంశం',longitude:'రేఖాంశం',transcribeVoice:'వాయిస్ నోట్ లిప్యంతరీకరణ',spokenLanguage:'మాట్లాడే భాష',reviewTranscription:'లిప్యంతరీకరణను పరిశీలించి సవరించండి',insertTranscription:'పరిశీలించిన వచనాన్ని చేర్చండి',recordVoice:'60 సెకన్ల వరకు రికార్డ్ చేయండి',savePrivateDraft:'ఈ పరికరంలోని వ్యక్తిగత చిత్తుప్రతులు'},
+  hi:{reportPageTitle:'सार्वजनिक समस्या की रिपोर्ट करें',reportPageIntro:'समस्या का पता लगाने और आकलन करने के लिए पर्याप्त विवरण दें।',describeIssue:'समस्या का वर्णन करें',issueTitle:'समस्या का शीर्षक',issueDescription:'विवरण',landmark:'पास का पहचान स्थल',additionalDetails:'अतिरिक्त विवरण',chooseCategory:'श्रेणी चुनें',categoryHelp:'AI श्रेणी सुझा सकता है। जाँचकर पुष्टि करें या दूसरी श्रेणी चुनें।',issueCategory:'समस्या श्रेणी',suggestCategory:'श्रेणी सुझाएँ',addPhotographs:'तस्वीरें जोड़ें',photoHelp:'सार्वजनिक समस्या की स्पष्ट तस्वीर दें। अधिकतम पाँच तस्वीरें, प्रत्येक 10 MB तक।',pinLocation:'स्थान चुनें',locationHelp:'समस्या का स्थान चुनें। यदि वर्तमान स्थान अलग है तो उसे न चुनें।',currentLocation:'वर्तमान स्थान उपयोग करें',latitude:'अक्षांश',longitude:'देशांतर',transcribeVoice:'वॉइस नोट का लिप्यंतरण',spokenLanguage:'बोली जाने वाली भाषा',reviewTranscription:'लिप्यंतरण जाँचें और संपादित करें',insertTranscription:'जाँचा हुआ पाठ जोड़ें',recordVoice:'60 सेकंड तक रिकॉर्ड करें',savePrivateDraft:'इस डिवाइस पर निजी ड्राफ्ट'},
+} as const;
+
+type Language=keyof typeof messages;
+export type LocaleKey=keyof typeof messages.en|keyof typeof reportMessages.en;
+type MessageKey=keyof typeof messages.en;
+type ReportMessageKey=keyof typeof reportMessages.en;
+type LocaleValue={language:Language;setLanguage(language:Language):Promise<void>;t(key:LocaleKey):string};
+const LocaleContext=createContext<LocaleValue|null>(null);
+
+export function LocaleProvider({children}:{children:ReactNode}){
+  const {user,updateUser}=useAuth();
+  const [language,setCurrentLanguage]=useState<Language>(()=>{
+    const saved=localStorage.getItem('civicsignal-language');
+    return saved==='te'||saved==='hi'?saved:'en';
+  });
+  useEffect(()=>{
+    const next=user?.preferredLanguage??language;
+    setCurrentLanguage(next);localStorage.setItem('civicsignal-language',next);
+  },[user?.id,user?.preferredLanguage]);
+  async function setLanguage(next:Language){
+    if(user){const result=await api<{user:typeof user}>('/auth/profile',{method:'PATCH',body:JSON.stringify({preferredLanguage:next})});if(result.user)updateUser(result.user);}
+    setCurrentLanguage(next);localStorage.setItem('civicsignal-language',next);
+  }
+  const value=useMemo<LocaleValue>(()=>({language,setLanguage,t:(key)=>messages[language][key as MessageKey]??reportMessages[language][key as ReportMessageKey]??messages.en[key as MessageKey]??reportMessages.en[key as ReportMessageKey]}),[language,user?.id]);
+  return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
+}
+
+export function useLocale(){const context=useContext(LocaleContext);if(!context)throw new Error('useLocale must be used inside LocaleProvider.');return context;}

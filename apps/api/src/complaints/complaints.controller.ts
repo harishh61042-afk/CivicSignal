@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Param, ParseUUIDPipe, Patch, Post, Query, Res, UploadedFiles, UseGuards, UseInterceptors, BadRequestException } from '@nestjs/common';
-import { FilesInterceptor } from '@nestjs/platform-express';
+import { Body, Controller, Get, Headers, MessageEvent, Param, ParseUUIDPipe, Patch, Post, Query, Res, Sse, UploadedFile, UploadedFiles, UseGuards, UseInterceptors, BadRequestException } from '@nestjs/common';
+import { FileInterceptor, FilesInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
+import { Observable } from 'rxjs';
 import { createReadStream } from 'node:fs';
 import { AccessTokenGuard, CurrentUser, Roles, RolesGuard, SessionUser } from '../common';
-import { AssignmentDto, CategoryCorrectionDto, ClassifyDto, CreateComplaintDto, FeedbackDto, FollowDto, ListComplaintsDto, NearbyComplaintsDto, ProgressDto, PriorityOverrideDto, StatusUpdateDto } from './complaints.dto';
+import { AssignmentDto, CategoryCorrectionDto, ClassifyDto, CreateComplaintDto, EvidenceReviewDto, FeedbackDto, FollowDto, ListComplaintsDto, NearbyComplaintsDto, ProgressDto, PriorityOverrideDto, StatusUpdateDto, VoiceTranscriptionDto } from './complaints.dto';
 import { ComplaintsService } from './complaints.service';
 
 @ApiTags('complaints')
@@ -14,6 +16,21 @@ export class ComplaintsController {
 
   @Get('categories')
   categories() { return this.complaints.categories(); }
+
+  @Get('transcription-status')
+  @UseGuards(AccessTokenGuard,RolesGuard)
+  @Roles('citizen')
+  transcriptionStatus() { return this.complaints.transcriptionStatus(); }
+
+  @Post('transcribe')
+  @UseGuards(AccessTokenGuard,RolesGuard)
+  @Roles('citizen')
+  @UseInterceptors(FileInterceptor('audio',{limits:{fileSize:10*1024*1024}}))
+  @Throttle({default:{limit:5,ttl:60_000}})
+  transcribe(@Body() dto: VoiceTranscriptionDto,@UploadedFile() file: Express.Multer.File) {
+    if(!file)throw new BadRequestException('Record a voice note before requesting transcription.');
+    return this.complaints.transcribeVoice(file,dto.language);
+  }
 
   @Post('classify')
   @UseGuards(AccessTokenGuard, RolesGuard)
@@ -27,9 +44,10 @@ export class ComplaintsController {
   @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 10 * 1024 * 1024, files: 5 } }))
   @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Submit a public issue report with photos and coordinates' })
-  create(@CurrentUser() user: SessionUser, @Body() dto: CreateComplaintDto, @UploadedFiles() files: Express.Multer.File[]) {
+  create(@CurrentUser() user: SessionUser, @Body() dto: CreateComplaintDto, @UploadedFiles() files: Express.Multer.File[], @Headers('idempotency-key') idempotencyKey?: string) {
     if (!files) throw new BadRequestException('Add at least one issue photograph.');
-    return this.complaints.create(user, dto, files);
+    if (idempotencyKey && (idempotencyKey.length < 16 || idempotencyKey.length > 256)) throw new BadRequestException('Provide an idempotency key between 16 and 256 characters.');
+    return this.complaints.create(user, dto, files, idempotencyKey);
   }
 
   @Get()
@@ -58,6 +76,24 @@ export class ComplaintsController {
   @UseGuards(AccessTokenGuard)
   get(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string) { return this.complaints.get(user,id); }
 
+  @Sse(':id/events')
+  @UseGuards(AccessTokenGuard)
+  events(@CurrentUser() user: SessionUser,@Param('id',ParseUUIDPipe) id: string):Observable<MessageEvent>{
+    return new Observable<MessageEvent>(subscriber=>{
+      let previous='';
+      const poll=async()=>{
+        try{
+          const state=await this.complaints.eventSnapshot(user,id);
+          const current=JSON.stringify(state);
+          if(current!==previous){previous=current;subscriber.next({data:{type:'complaint.changed',...state},id:new Date(state.activityAt).toISOString()});}
+        }catch(error){subscriber.error(error);}
+      };
+      const timer=setInterval(()=>void poll(),5000);
+      void poll();
+      return()=>clearInterval(timer);
+    });
+  }
+
   @Post(':id/status')
   @UseGuards(AccessTokenGuard, RolesGuard)
   @Roles('administrator')
@@ -69,6 +105,13 @@ export class ComplaintsController {
   @UseInterceptors(FilesInterceptor('images', 5, { limits: { fileSize: 10 * 1024 * 1024, files: 5 } }))
   @ApiConsumes('multipart/form-data')
   progress(@CurrentUser() user: SessionUser, @Param('id', ParseUUIDPipe) id: string, @Body() dto: ProgressDto, @UploadedFiles() files: Express.Multer.File[]) { return this.complaints.updateProgress(user,id,dto,files ?? []); }
+
+  @Post(':id/evidence/:imageId/review')
+  @UseGuards(AccessTokenGuard,RolesGuard)
+  @Roles('administrator')
+  reviewEvidence(@CurrentUser() user: SessionUser,@Param('id',ParseUUIDPipe) id: string,@Param('imageId',ParseUUIDPipe) imageId: string,@Body() dto: EvidenceReviewDto) {
+    return this.complaints.reviewEvidence(user,id,imageId,dto.decision,dto.reason);
+  }
 
   @Post(':id/assign')
   @UseGuards(AccessTokenGuard, RolesGuard)

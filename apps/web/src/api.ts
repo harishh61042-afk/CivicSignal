@@ -1,15 +1,17 @@
 export type Role = 'citizen' | 'administrator' | 'field_worker';
-export type User = { id: string; email: string; fullName: string; role: Role };
+export type User = { id: string; email: string; fullName: string; role: Role; preferredLanguage?: 'en'|'te'|'hi' };
 export type Complaint = {
   id: string; reference: string; title: string; description?: string; additionalDetails?: string; landmark?: string; category: string; status: string;
   priorityScore: number; priorityLevel: string; aiStatus?: string; createdAt: string;
   latitude: number; longitude: number; imageCount?: number; suggestedCategory?: string;
   aiSimilarity?: number; aiExplanation?: string; aiAlternatives?: Array<{ category: string; similarity: number }>; visionAnalysis?: Record<string, unknown>; priorityOverrideReason?: string;
-  priorityBreakdown?: Record<string, number>; images?: Array<{ id: string; role: string; url: string }>;
+  priorityBreakdown?: Record<string, number>; images?: Array<{ id: string; role: string; url: string; sha256?: string|null; reuseCount?: number; reviewDecision?: 'accepted'|'rejected'|null; reviewNote?: string|null }>;
+  resolutionDeadline?: string | null; slaStatus?: 'on_track'|'approaching'|'overdue'|'closed'; slaTargetHours?: number; slaExtensionCount?: number; slaExtensionReason?: string | null;
   timeline?: Array<{ previousStatus?: string; newStatus: string; note?: string; createdAt: string; actorName?: string }>;
   duplicateCandidates?: Array<{ id: string; complaintId: string; reference: string; title: string; category: string; status: string; score: number; distanceMeters: number; decision: string; factors: Record<string, unknown> }>;
   assignments?: Array<{ id: string; workerId: string; workerName: string; status: string; acceptedAt?: string | null }>;
-  permissions?: { canEdit: boolean; canUpdateProgress: boolean; canAccept?: boolean; canReview: boolean };
+  permissions?: { canEdit: boolean; canUpdateProgress: boolean; canAccept?: boolean; canReview: boolean; canMessage?: boolean };
+  reporterId?: string;
 };
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1']);
@@ -80,11 +82,12 @@ export async function api<T>(path: string, options: RequestInit = {}, retry = tr
   return body as T;
 }
 
-export async function upload<T>(path:string,form:FormData,onProgress:(percent:number)=>void,retry=true):Promise<T>{
+export async function upload<T>(path:string,form:FormData,onProgress:(percent:number)=>void,retry=true,headers:Record<string,string>={}):Promise<T>{
   const execute=()=>new Promise<{status:number;body:unknown}>((resolve,reject)=>{
     const request=new XMLHttpRequest();
     request.open('POST',`${API_URL}${path}`);
     request.withCredentials=true;
+    for(const [name,value] of Object.entries(headers))request.setRequestHeader(name,value);
     request.upload.onprogress=(event)=>{if(event.lengthComputable)onProgress(Math.round((event.loaded/event.total)*100));};
     request.onload=()=>{let body:unknown=null;try{body=request.responseText?JSON.parse(request.responseText):null;}catch{body=null;}resolve({status:request.status,body});};
     request.onerror=()=>reject(new ApiError('Network error while uploading photos.',0));

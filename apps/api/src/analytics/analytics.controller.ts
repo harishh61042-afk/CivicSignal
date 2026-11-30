@@ -2,7 +2,7 @@ import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import { AccessTokenGuard, Roles, RolesGuard } from '../common';
-import { AnalyticsFilterDto } from './analytics.dto';
+import { AnalyticsFilterDto, HotspotFilterDto, RoutePlanDto } from './analytics.dto';
 import { AnalyticsService } from './analytics.service';
 
 @ApiTags('analytics')
@@ -13,6 +13,12 @@ export class AnalyticsController {
   constructor(private readonly analytics: AnalyticsService) {}
 
   @Get('overview') overview(@Query() filters: AnalyticsFilterDto) { return this.analytics.overview(filters); }
+
+  @Get('hotspots') hotspots(@Query() filters: HotspotFilterDto) { return this.analytics.hotspots(filters); }
+
+  @Get('route-plan') routePlan(@Query() filters: RoutePlanDto) { return this.analytics.routePlan(filters); }
+
+  @Get('predictive-maintenance') predictiveMaintenance() { return this.analytics.predictiveMaintenance(); }
 
   @Get('export.csv')
   async export(@Query() filters: AnalyticsFilterDto,@Res() response: Response) {

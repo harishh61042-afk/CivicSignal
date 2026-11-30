@@ -39,4 +39,13 @@ describe('AuthService', () => {
     );
     expect(JSON.stringify(query.mock.calls[1])).not.toContain('private.person@example.test');
   });
+
+  it('rejects a refresh token when PostgreSQL reports no updated session rows',async()=>{
+    const query=jest.fn().mockResolvedValue([[],0]);
+    const jwt={verifyAsync:jest.fn().mockResolvedValue({sub:'user-1',type:'refresh'})} as unknown as JwtService;
+    const config={getOrThrow:jest.fn().mockReturnValue('test-secret')} as unknown as ConfigService;
+    const service=new AuthService({query} as unknown as DataSource,jwt,config,{} as MailService);
+    await expect(service.refresh('already-revoked-token')).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(query).toHaveBeenCalledTimes(1);
+  });
 });

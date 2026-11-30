@@ -70,4 +70,11 @@ export class ClassifyDto {
   @IsString() @MinLength(10) @MaxLength(5000) description!: string;
 }
 
+export class VoiceTranscriptionDto { @IsIn(['en','te','hi']) language!: 'en'|'te'|'hi'; }
+
 export class FollowDto { @IsBoolean() follow!: boolean; }
+
+export class EvidenceReviewDto {
+  @IsIn(['accepted','rejected']) decision!: 'accepted'|'rejected';
+  @IsString() @MinLength(5) @MaxLength(1000) reason!: string;
+}

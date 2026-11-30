@@ -3,5 +3,8 @@
   "files.eol": "\n",
   "typescript.tsdk": "node_modules/typescript/lib",
   "python.defaultInterpreterPath": "apps/ai-service/.venv/Scripts/python.exe",
-  "[python]": { "editor.defaultFormatter": "ms-python.black-formatter" }
+  "[python]": {
+    "editor.defaultFormatter": "ms-python.black-formatter"
+  },
+  "python.terminal.useEnvFile": true
 }

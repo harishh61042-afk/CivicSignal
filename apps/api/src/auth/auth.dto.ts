@@ -1,4 +1,4 @@
-import { IsEmail, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength } from 'class-validator';
 
 export class RegisterDto {
   @IsEmail() @MaxLength(320) email!: string;
@@ -15,6 +15,7 @@ export class LoginDto {
 export class ProfileDto {
   @IsOptional() @IsString() @MinLength(2) @MaxLength(160) fullName?: string;
   @IsOptional() @IsString() @MaxLength(32) phone?: string;
+  @IsOptional() @IsIn(['en','te','hi']) preferredLanguage?: 'en'|'te'|'hi';
 }
 
 export class ChangePasswordDto {

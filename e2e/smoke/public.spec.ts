@@ -25,3 +25,33 @@ test('citizen registration form exposes required fields and password requirement
   await expect(page.getByLabel(/email address/i)).toHaveAttribute('required', '');
   await expect(page.getByText(/at least 12 characters/i)).toBeVisible();
 });
+
+test('public transparency loads live aggregates and displays the small-group suppression state',async({page})=>{
+  await page.goto('/transparency');
+  const response=await page.waitForResponse(value=>value.url().includes('/analytics/public-transparency'));
+  expect(response.status()).toBe(200);
+  await expect(page.getByRole('heading',{name:'Service transparency'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Not enough reports to publish statistics'})).toBeVisible();
+  await expect(page.getByText(/not an official municipal service report/i)).toBeVisible();
+});
+
+test('public transparency stays within a narrow mobile viewport',async({page})=>{
+  await page.setViewportSize({width:390,height:844});
+  await page.goto('/transparency');
+  await expect(page.getByRole('heading',{name:'Service transparency'})).toBeVisible();
+  const hasHorizontalOverflow=await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth);
+  expect(hasHorizontalOverflow).toBe(false);
+});
+
+test('PWA manifest exposes standard install icon sizes',async({page})=>{
+  const response=await page.request.get('/manifest.webmanifest');
+  expect(response.status()).toBe(200);
+  const manifest=await response.json() as {display:string;icons:Array<{src:string;sizes:string;type:string}>};
+  expect(manifest.display).toBe('standalone');
+  expect(manifest.icons.map(icon=>icon.sizes)).toEqual(expect.arrayContaining(['192x192','512x512']));
+  for(const icon of manifest.icons.filter(value=>value.type==='image/png')){
+    const iconResponse=await page.request.get(icon.src);
+    expect(iconResponse.status()).toBe(200);
+    expect(iconResponse.headers()['content-type']).toContain('image/png');
+  }
+});

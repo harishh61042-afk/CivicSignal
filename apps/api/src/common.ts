@@ -5,8 +5,16 @@ import type { Request } from 'express';
 import { createHash, createHmac } from 'node:crypto';
 import { UserRole } from './domain';
 
-export type SessionUser = { id: string; email: string; role: UserRole; fullName: string };
+export type SessionUser = { id: string; email: string; role: UserRole; fullName: string; preferredLanguage?: 'en'|'te'|'hi' };
 export type AuthenticatedRequest = Request & { user: SessionUser };
+
+/** Normalize TypeORM's PostgreSQL raw query result: UPDATE/DELETE return [rows, affected], INSERT/SELECT return rows. */
+export function unwrapQueryRows<T>(result: T[] | [T[], number]): T[] {
+  if (Array.isArray(result) && result.length === 2 && Array.isArray(result[0]) && typeof result[1] === 'number') {
+    return result[0] as T[];
+  }
+  return result as T[];
+}
 
 export const CurrentUser = createParamDecorator((_data: unknown, context: ExecutionContext): SessionUser => {
   return context.switchToHttp().getRequest<AuthenticatedRequest>().user;
@@ -23,10 +31,10 @@ export class AccessTokenGuard implements CanActivate {
     const token = request.cookies?.access_token as string | undefined;
     if (!token) throw new UnauthorizedException('Please sign in to continue.');
     try {
-      const payload = await this.jwt.verifyAsync<{ sub: string; email: string; role: UserRole; fullName: string }>(token, {
+      const payload = await this.jwt.verifyAsync<{ sub: string; email: string; role: UserRole; fullName: string; preferredLanguage?: 'en'|'te'|'hi' }>(token, {
         secret: process.env.JWT_ACCESS_SECRET,
       });
-      request.user = { id: payload.sub, email: payload.email, role: payload.role, fullName: payload.fullName };
+      request.user = { id: payload.sub, email: payload.email, role: payload.role, fullName: payload.fullName, preferredLanguage: payload.preferredLanguage ?? 'en' };
       return true;
     } catch {
       throw new UnauthorizedException('Your session has expired. Please sign in again.');

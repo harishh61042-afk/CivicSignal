@@ -14,6 +14,7 @@
     "test": "npm run test --workspace @civicsignal/api && npm run test --workspace @civicsignal/web",
     "lint": "npm run lint --workspace @civicsignal/api && npm run lint --workspace @civicsignal/web",
     "typecheck": "npm run typecheck --workspace @civicsignal/api && npm run typecheck --workspace @civicsignal/web",
+    "benchmark:api": "node scripts/benchmark-api.mjs",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium"
   },

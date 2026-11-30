@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { DataSource } from 'typeorm';
 import { randomBytes } from 'node:crypto';
 import * as argon2 from 'argon2';
-import { SessionUser } from '../common';
+import { SessionUser, unwrapQueryRows } from '../common';
 
 @Injectable()
 export class PrivacyService {
@@ -11,7 +11,7 @@ export class PrivacyService {
   async request(user: SessionUser,reason?: string) {
     const existing = await this.db.query(`SELECT id FROM data_deletion_requests WHERE user_id=$1 AND status='pending'`,[user.id]);
     if (existing.length) throw new BadRequestException('You already have a pending data deletion request.');
-    const rows = await this.db.query(`INSERT INTO data_deletion_requests(user_id,reason) VALUES($1,$2) RETURNING id,status,created_at AS "createdAt"`,[user.id,reason?.trim() || null]);
+    const rows = unwrapQueryRows<{id:string;status:string;createdAt:Date}>(await this.db.query(`INSERT INTO data_deletion_requests(user_id,reason) VALUES($1,$2) RETURNING id,status,created_at AS "createdAt"`,[user.id,reason?.trim() || null]));
     return rows[0];
   }
 

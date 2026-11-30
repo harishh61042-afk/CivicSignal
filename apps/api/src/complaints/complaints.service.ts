@@ -2,10 +2,10 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundEx
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import sharp from 'sharp';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { SessionUser } from '../common';
+import { SessionUser, unwrapQueryRows } from '../common';
 import { canTransition, ComplaintStatus, ISSUE_CATEGORIES, IssueCategory, priorityLevel, scoreDuplicateMatch, scoreWorkerRecommendation } from '../domain';
 import { PriorityService } from './priority.service';
 import { AssignmentDto, CreateComplaintDto, FeedbackDto, ListComplaintsDto, NearbyComplaintsDto, ProgressDto, PriorityOverrideDto, StatusUpdateDto } from './complaints.dto';
@@ -22,7 +22,7 @@ export class ComplaintsService implements OnModuleInit {
   constructor(private readonly db: DataSource, private readonly config: ConfigService, private readonly priority: PriorityService, private readonly mail: MailService) {}
 
   onModuleInit(): void {
-    void this.db.query("UPDATE complaints SET ai_status='queued' WHERE ai_status='processing'")
+    void this.db.query("UPDATE complaints SET ai_status='queued',ai_attempts=GREATEST(ai_attempts-1,0) WHERE ai_status='processing'")
       .then(() => this.drainQueue())
       .catch((error: unknown) => this.logger.error(`Could not recover AI queue: ${this.message(error)}`));
   }
@@ -35,9 +35,37 @@ export class ComplaintsService implements OnModuleInit {
     return this.aiJson<AiClassification>('/classify', { title, description }, 90_000);
   }
 
-  async create(user: SessionUser, dto: CreateComplaintDto, files: Express.Multer.File[]) {
+  async transcriptionStatus():Promise<Record<string,unknown>>{
+    const base=this.config.get<string>('AI_SERVICE_URL','http://localhost:8000').replace(/\/$/,'');
+    try{
+      const response=await fetch(`${base}/voice/status`,{headers:{'x-service-token':this.config.getOrThrow<string>('AI_SERVICE_TOKEN')},signal:AbortSignal.timeout(3000)});
+      if(!response.ok)return {available:false,languages:['en','te','hi'],notice:'The local transcription service is unavailable. Text reporting remains available.'};
+      return await response.json() as Record<string,unknown>;
+    }catch{return {available:false,languages:['en','te','hi'],notice:'The local transcription service is unavailable. Text reporting remains available.'};}
+  }
+
+  async transcribeVoice(file:Express.Multer.File,language:'en'|'te'|'hi'){
+    if(!file?.buffer||file.size>10*1024*1024)throw new BadRequestException('Voice recordings must be 10 MB or smaller.');
+    const base=this.config.get<string>('AI_SERVICE_URL','http://localhost:8000').replace(/\/$/,'');
+    const form=new FormData();
+    form.append('audio',new Blob([new Uint8Array(file.buffer)],{type:file.mimetype}),'voice-note');
+    form.append('language',language);
+    let response:Response;
+    try{response=await fetch(`${base}/transcribe`,{method:'POST',headers:{'x-service-token':this.config.getOrThrow<string>('AI_SERVICE_TOKEN')},body:form,signal:AbortSignal.timeout(120_000)});}
+    catch{throw new ServiceUnavailableException('Local voice transcription is unreachable. You can still enter the report text manually.');}
+    const result=await response.json().catch(()=>({detail:'The local transcription service could not process this recording.'})) as {detail?:string;message?:string};
+    if(!response.ok)throw new ServiceUnavailableException(result.detail??result.message??'Local voice transcription is unavailable.');
+    return result;
+  }
+
+  async create(user: SessionUser, dto: CreateComplaintDto, files: Express.Multer.File[], idempotencyToken?: string) {
     if (!files?.length) throw new BadRequestException('Add at least one issue photograph.');
     if (files.length > 5) throw new BadRequestException('Upload no more than five photographs.');
+    const idempotencyKey = idempotencyToken ? createHash('sha256').update(`${user.id}:${idempotencyToken}`).digest('hex') : null;
+    if (idempotencyKey) {
+      const prior = await this.db.query(`SELECT c.id,c.reference,c.status,c.category,c.created_at AS "createdAt",c.ai_status AS "aiStatus",(SELECT count(*)::int FROM complaint_images i WHERE i.complaint_id=c.id) AS "imageCount" FROM complaints c WHERE c.reporter_id=$1 AND c.idempotency_key=$2`, [user.id,idempotencyKey]);
+      if (prior[0]) return { ...prior[0], imageCount: Number(prior[0].imageCount), message: 'This report was already submitted.' };
+    }
     const processed: ProcessedImage[] = await Promise.all(files.map((file) => this.processUpload(file)));
     const uploadDir = this.uploadDir();
     await mkdir(uploadDir, { recursive: true });
@@ -54,23 +82,31 @@ export class ComplaintsService implements OnModuleInit {
       await queryRunner.startTransaction();
       // Serializes concurrent nearby report intake so the durable duplicate pass sees a consistent set.
       await queryRunner.query("SELECT pg_advisory_xact_lock(hashtext('civicsignal-report-intake'))");
+      if (idempotencyKey) {
+        const prior = await queryRunner.query(`SELECT c.id,c.reference,c.status,c.category,c.created_at AS "createdAt",c.ai_status AS "aiStatus",(SELECT count(*)::int FROM complaint_images i WHERE i.complaint_id=c.id) AS "imageCount" FROM complaints c WHERE c.reporter_id=$1 AND c.idempotency_key=$2`, [user.id,idempotencyKey]);
+        if (prior[0]) {
+          await queryRunner.commitTransaction();
+          await Promise.all(processed.map((image) => unlink(join(uploadDir,image.storageKey)).catch(() => undefined)));
+          return { ...prior[0], imageCount: Number(prior[0].imageCount), message: 'This report was already submitted.' };
+        }
+      }
       const reference = this.reference();
       const severity = dto.severity ?? 2;
       const safety = dto.safetyImpact ?? 2;
       const infrastructure = dto.infrastructureImpact ?? 2;
       const result = await queryRunner.query(
-        `INSERT INTO complaints(reference,reporter_id,title,description,additional_details,landmark,category,category_confirmed,location,severity,safety_impact,infrastructure_impact,ai_status)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($9,$10),4326)::geography,$11,$12,$13,'queued')
+        `INSERT INTO complaints(reference,reporter_id,title,description,additional_details,landmark,category,category_confirmed,location,severity,safety_impact,infrastructure_impact,ai_status,idempotency_key)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,ST_SetSRID(ST_MakePoint($9,$10),4326)::geography,$11,$12,$13,'queued',$14)
          RETURNING id,reference,status,category,created_at AS "createdAt",ai_status AS "aiStatus"`,
         [reference, user.id, dto.title.trim(), dto.description.trim(), dto.additionalDetails?.trim() || null, dto.landmark?.trim() || null,
-          dto.category, dto.categoryConfirmed ?? false, dto.longitude, dto.latitude, severity, safety, infrastructure],
+          dto.category, dto.categoryConfirmed ?? false, dto.longitude, dto.latitude, severity, safety, infrastructure, idempotencyKey],
       );
       const complaint = result[0];
       for (let index = 0; index < processed.length; index += 1) {
         const image = processed[index];
         await queryRunner.query(
-          `INSERT INTO complaint_images(complaint_id,uploader_id,storage_key,media_role,content_type,byte_size) VALUES($1,$2,$3,'report','image/jpeg',$4)`,
-          [complaint.id, user.id, image.storageKey, image.buffer.length],
+          `INSERT INTO complaint_images(complaint_id,uploader_id,storage_key,media_role,content_type,byte_size,sha256,sha256_checked_at) VALUES($1,$2,$3,'report','image/jpeg',$4,$5,now())`,
+          [complaint.id, user.id, image.storageKey, image.buffer.length, this.sha256(image.buffer)],
         );
       }
       await queryRunner.query('INSERT INTO complaint_status_history(complaint_id,new_status,actor_id,note) VALUES($1,$2,$3,$4)', [complaint.id, 'submitted', user.id, 'Report submitted by citizen.']);
@@ -110,8 +146,10 @@ export class ComplaintsService implements OnModuleInit {
     const direction = query.order === 'ASC' ? 'ASC' : 'DESC';
     parameters.push(limit, (page - 1) * limit);
     const rows = await this.db.query(
-      `SELECT c.id,c.reference,c.title,c.category,c.status,c.priority_score AS "priorityScore",c.priority_level AS "priorityLevel",c.ai_status AS "aiStatus",c.created_at AS "createdAt",ST_Y(c.location::geometry) AS latitude,ST_X(c.location::geometry) AS longitude,(SELECT count(*)::int FROM complaint_images i WHERE i.complaint_id=c.id) AS "imageCount"
-       FROM complaints c ${predicate} ORDER BY c.${sort} ${direction} LIMIT $${parameters.length - 1} OFFSET $${parameters.length}`,
+      `SELECT c.id,c.reference,c.title,c.category,c.status,c.priority_score AS "priorityScore",c.priority_level AS "priorityLevel",c.ai_status AS "aiStatus",c.created_at AS "createdAt",ST_Y(c.location::geometry) AS latitude,ST_X(c.location::geometry) AS longitude,
+       d.deadline_at AS "resolutionDeadline",CASE WHEN d.closed_at IS NOT NULL THEN 'closed' WHEN d.deadline_at<=now() THEN 'overdue' WHEN d.deadline_at<=now()+make_interval(secs=>(p.warning_before_hours*3600)::double precision) THEN 'approaching' ELSE 'on_track' END AS "slaStatus",
+       (SELECT count(*)::int FROM complaint_images i WHERE i.complaint_id=c.id) AS "imageCount"
+       FROM complaints c LEFT JOIN complaint_deadlines d ON d.complaint_id=c.id LEFT JOIN sla_policies p ON p.priority_level=c.priority_level ${predicate} ORDER BY c.${sort} ${direction} LIMIT $${parameters.length - 1} OFFSET $${parameters.length}`,
       parameters,
     );
     const countRows = await this.db.query(`SELECT count(*)::int AS total FROM complaints c ${predicate}`, parameters.slice(0, parameters.length - 2));
@@ -134,9 +172,10 @@ export class ComplaintsService implements OnModuleInit {
   async get(user: SessionUser, id: string) {
     const rows = await this.db.query(
       `SELECT c.id,c.reference,c.reporter_id AS "reporterId",c.title,c.description,c.additional_details AS "additionalDetails",c.landmark,c.category,c.suggested_category AS "suggestedCategory",c.category_confirmed AS "categoryConfirmed",c.status,c.priority_score AS "priorityScore",c.priority_level AS "priorityLevel",c.priority_breakdown AS "priorityBreakdown",c.ai_status AS "aiStatus",c.ai_model AS "aiModel",c.ai_similarity AS "aiSimilarity",c.ai_explanation AS "aiExplanation",c.ai_alternatives AS "aiAlternatives",c.vision_analysis AS "visionAnalysis",c.priority_override_reason AS "priorityOverrideReason",c.created_at AS "createdAt",c.updated_at AS "updatedAt",c.resolved_at AS "resolvedAt",ST_Y(c.location::geometry) AS latitude,ST_X(c.location::geometry) AS longitude,
+       d.deadline_at AS "resolutionDeadline",CASE WHEN d.closed_at IS NOT NULL THEN 'closed' WHEN d.deadline_at<=now() THEN 'overdue' WHEN d.deadline_at<=now()+make_interval(secs=>(p.warning_before_hours*3600)::double precision) THEN 'approaching' ELSE 'on_track' END AS "slaStatus",p.target_hours AS "slaTargetHours",d.extension_count AS "slaExtensionCount",CASE WHEN $3='administrator' THEN d.last_extension_reason ELSE NULL END AS "slaExtensionReason",
        EXISTS(SELECT 1 FROM assignments a WHERE a.complaint_id=c.id AND a.worker_id=$2 AND a.status IN ('active','completed')) AS "isAssigned",
        EXISTS(SELECT 1 FROM complaint_followers f WHERE f.complaint_id=c.id AND f.user_id=$2) AS "isFollower"
-       FROM complaints c WHERE c.id=$1`, [id, user.id]);
+       FROM complaints c LEFT JOIN complaint_deadlines d ON d.complaint_id=c.id LEFT JOIN sla_policies p ON p.priority_level=c.priority_level WHERE c.id=$1`, [id, user.id, user.role]);
     const complaint = rows[0];
     if (!complaint) throw new NotFoundException('Complaint not found.');
     const isOwner = complaint.reporterId === user.id;
@@ -146,7 +185,7 @@ export class ComplaintsService implements OnModuleInit {
     if (user.role === 'field_worker' && !isAssigned) throw new ForbiddenException('This complaint is not assigned to you.');
     const [timeline, images, duplicates, assignments] = await Promise.all([
       this.db.query(`SELECT h.previous_status AS "previousStatus",h.new_status AS "newStatus",h.note,h.created_at AS "createdAt",u.full_name AS "actorName" FROM complaint_status_history h LEFT JOIN users u ON u.id=h.actor_id WHERE h.complaint_id=$1 ORDER BY h.created_at`, [id]),
-      this.db.query('SELECT id,media_role AS "role",content_type AS "contentType",created_at AS "createdAt" FROM complaint_images WHERE complaint_id=$1 ORDER BY created_at', [id]),
+      this.db.query(`SELECT i.id,i.media_role AS "role",i.content_type AS "contentType",i.created_at AS "createdAt",e.review_decision AS "reviewDecision",e.review_note AS "reviewNote",i.sha256,(SELECT count(*)::int FROM complaint_images reused WHERE reused.sha256=i.sha256 AND i.sha256 IS NOT NULL) AS "reuseCount" FROM complaint_images i LEFT JOIN resolution_evidence e ON e.image_id=i.id WHERE i.complaint_id=$1 ORDER BY i.created_at`, [id]),
       this.db.query(`SELECT d.id,d.score,d.factors,d.decision,c2.id AS "complaintId",c2.reference,c2.title,c2.category,c2.status,c2.priority_level AS "priorityLevel",ST_Distance(c.location,c2.location)::int AS "distanceMeters" FROM duplicate_candidates d JOIN complaints c ON c.id=d.complaint_id JOIN complaints c2 ON c2.id=d.candidate_id WHERE d.complaint_id=$1 ORDER BY d.score DESC`, [id]),
       user.role === 'administrator' || user.role === 'field_worker'
         ? this.db.query(`SELECT a.id,a.worker_id AS "workerId",u.full_name AS "workerName",a.status,a.assigned_at AS "assignedAt",a.accepted_at AS "acceptedAt",a.recommendation FROM assignments a JOIN users u ON u.id=a.worker_id WHERE a.complaint_id=$1 ORDER BY a.assigned_at DESC`, [id])
@@ -158,12 +197,32 @@ export class ComplaintsService implements OnModuleInit {
       ...complaint,
       description: user.role === 'citizen' && !isOwner ? undefined : complaint.description,
       additionalDetails: user.role === 'citizen' && !isOwner ? undefined : complaint.additionalDetails,
-      images: maySeeEvidence ? images.map((image: Record<string, unknown>) => ({ ...image, url: `/api/v1/complaints/${id}/images/${image.id}` })) : [],
+      images: maySeeEvidence ? images.map((image: Record<string, unknown>) => ({
+        id: image.id, role: image.role, contentType: image.contentType, createdAt: image.createdAt,
+        reviewDecision: image.reviewDecision, reviewNote: image.reviewNote,
+        ...(user.role === 'administrator' ? { sha256: image.sha256, reuseCount: Number(image.reuseCount ?? 0) } : {}),
+        url: `/api/v1/complaints/${id}/images/${image.id}`,
+      })) : [],
       timeline,
       duplicateCandidates: duplicates.map((item: Record<string, unknown>) => ({ ...item, factors: item.factors })),
       assignments,
-      permissions: { canEdit: user.role === 'administrator' || isOwner, canUpdateProgress: Boolean(activeAssignment), canAccept: Boolean(activeAssignment && !activeAssignment.acceptedAt), canReview: user.role === 'administrator' },
+      permissions: { canEdit: user.role === 'administrator' || isOwner, canUpdateProgress: Boolean(activeAssignment), canAccept: Boolean(activeAssignment && !activeAssignment.acceptedAt), canReview: user.role === 'administrator', canMessage: user.role==='administrator'||isOwner||Boolean(isAssigned) },
     };
+  }
+
+  async eventSnapshot(user: SessionUser,id: string) {
+    const rows=await this.db.query(`SELECT c.status,c.updated_at AS "updatedAt",c.reporter_id AS "reporterId",
+      EXISTS(SELECT 1 FROM assignments a WHERE a.complaint_id=c.id AND a.worker_id=$2 AND a.status IN ('active','completed')) AS assigned,
+      EXISTS(SELECT 1 FROM complaint_followers f WHERE f.complaint_id=c.id AND f.user_id=$2) AS follower,
+      GREATEST(c.updated_at,COALESCE((SELECT max(h.created_at) FROM complaint_status_history h WHERE h.complaint_id=c.id),c.created_at),
+        COALESCE((SELECT max(m.created_at) FROM complaint_messages m WHERE m.complaint_id=c.id),c.created_at),
+        COALESCE((SELECT max(p.created_at) FROM progress_updates p WHERE p.complaint_id=c.id),c.created_at)) AS "activityAt"
+      FROM complaints c WHERE c.id=$1`,[id,user.id]);
+    const row=rows[0];
+    if(!row)throw new NotFoundException('Complaint not found.');
+    if(user.role==='citizen'&&row.reporterId!==user.id&&!row.follower)throw new ForbiddenException('You can only subscribe to reports you submitted or follow.');
+    if(user.role==='field_worker'&&!row.assigned)throw new ForbiddenException('This complaint is not assigned to you.');
+    return {status:row.status,updatedAt:row.updatedAt,activityAt:row.activityAt};
   }
 
   async image(user: SessionUser, complaintId: string, imageId: string): Promise<{ path: string; contentType: string }> {
@@ -185,7 +244,7 @@ export class ComplaintsService implements OnModuleInit {
     if (dto.status === 'reopened' && (dto.note?.trim().length ?? 0) < 5) throw new BadRequestException('Add a documented reason before reopening this report.');
     if (dto.status === 'resolved') {
       if (complaint.status !== 'pending_verification') throw new BadRequestException('Only work awaiting verification can be resolved.');
-      const evidence = await this.db.query(`SELECT id FROM complaint_images WHERE complaint_id=$1 AND media_role='after' LIMIT 1`, [id]);
+      const evidence = await this.db.query(`SELECT id FROM resolution_evidence WHERE complaint_id=$1 AND review_decision='accepted' LIMIT 1`, [id]);
       if (!evidence.length) throw new BadRequestException('Verify completion evidence before resolving this complaint.');
     }
     await this.setStatus(id, user.id, complaint.status, dto.status, dto.note ?? null);
@@ -221,7 +280,7 @@ export class ComplaintsService implements OnModuleInit {
     try {
       for (const image of processed) {
         const role = dto.status === 'pending_verification' ? 'after' : dto.evidenceRole ?? 'progress';
-        const inserted = await queryRunner.query(`INSERT INTO complaint_images(complaint_id,uploader_id,storage_key,media_role,content_type,byte_size) VALUES($1,$2,$3,$4,'image/jpeg',$5) RETURNING id`, [id,user.id,image.storageKey,role,image.buffer.length]);
+        const inserted = await queryRunner.query(`INSERT INTO complaint_images(complaint_id,uploader_id,storage_key,media_role,content_type,byte_size,sha256,sha256_checked_at) VALUES($1,$2,$3,$4,'image/jpeg',$5,$6,now()) RETURNING id`, [id,user.id,image.storageKey,role,image.buffer.length,this.sha256(image.buffer)]);
         if (role === 'after') await queryRunner.query('INSERT INTO resolution_evidence(complaint_id,image_id,submitted_by,note) VALUES($1,$2,$3,$4)', [id,inserted[0].id,user.id,dto.note]);
       }
       await queryRunner.query('INSERT INTO progress_updates(complaint_id,worker_id,status,note) VALUES($1,$2,$3,$4)', [id,user.id,dto.status,dto.note]);
@@ -237,6 +296,26 @@ export class ComplaintsService implements OnModuleInit {
     await this.audit(user.id, 'complaint.progress_updated', 'complaint', id, { status: dto.status });
     await this.notify(rows[0].reporterId,id,`worker_${dto.status}`,dto.status==='pending_verification'?'Work submitted for verification':'Field work updated',`Report ${rows[0].reference}: ${dto.note}`);
     return this.get(user, id);
+  }
+
+  async reviewEvidence(user: SessionUser,id: string,imageId: string,decision: 'accepted'|'rejected',reason: string) {
+    const rows=await this.db.query(`SELECT c.status,c.reporter_id AS "reporterId",c.reference,e.submitted_by AS "workerId" FROM resolution_evidence e JOIN complaints c ON c.id=e.complaint_id WHERE c.id=$1 AND e.image_id=$2`,[id,imageId]);
+    const evidence=rows[0];
+    if(!evidence)throw new NotFoundException('Completion evidence not found.');
+    if(evidence.status!=='pending_verification')throw new BadRequestException('Completion evidence can only be reviewed while the report awaits verification.');
+    if(decision==='accepted'){
+      await this.db.query(`UPDATE resolution_evidence SET review_decision='accepted',review_note=$3,verified_by=$4,verified_at=now() WHERE complaint_id=$1 AND image_id=$2`,[id,imageId,reason,user.id]);
+    }else{
+      await this.db.transaction(async(manager)=>{
+        await manager.query(`UPDATE resolution_evidence SET review_decision='rejected',review_note=$3,verified_by=NULL,verified_at=NULL WHERE complaint_id=$1 AND image_id=$2`,[id,imageId,reason]);
+        await manager.query(`UPDATE complaints SET status='in_progress',updated_at=now() WHERE id=$1`,[id]);
+        await manager.query(`INSERT INTO complaint_status_history(complaint_id,previous_status,new_status,actor_id,note) VALUES($1,'pending_verification','in_progress',$2,$3)`,[id,user.id,`Completion evidence rejected: ${reason}`]);
+      });
+    }
+    await this.audit(user.id,`complaint.evidence_${decision}`,'complaint',id,{imageId,reason});
+    await this.notify(evidence.reporterId,id,`evidence_${decision}`,decision==='accepted'?'Completion evidence accepted':'Updated completion evidence requested',decision==='accepted'?`Completion evidence for report ${evidence.reference} was reviewed.`:`Report ${evidence.reference}: the municipal team requested updated completion evidence. ${reason}`);
+    if(evidence.workerId)await this.notify(evidence.workerId,id,`evidence_${decision}`,decision==='accepted'?'Completion evidence accepted':'Updated completion evidence requested',decision==='accepted'?`Your completion evidence for report ${evidence.reference} was accepted.`:`Report ${evidence.reference}: please review the note and submit updated completion evidence. ${reason}`);
+    return {decision,updated:true};
   }
 
   async assign(user: SessionUser, id: string, dto: AssignmentDto) {
@@ -264,7 +343,7 @@ export class ComplaintsService implements OnModuleInit {
   }
 
   async acceptAssignment(user: SessionUser, id: string) {
-    const rows = await this.db.query(`UPDATE assignments SET accepted_at=COALESCE(accepted_at,now()) WHERE complaint_id=$1 AND worker_id=$2 AND status='active' RETURNING accepted_at AS "acceptedAt"`, [id,user.id]);
+    const rows = unwrapQueryRows<{acceptedAt:Date}>(await this.db.query(`UPDATE assignments SET accepted_at=COALESCE(accepted_at,now()) WHERE complaint_id=$1 AND worker_id=$2 AND status='active' RETURNING accepted_at AS "acceptedAt"`, [id,user.id]));
     if (!rows[0]) throw new ForbiddenException('This active task is not assigned to you.');
     await this.audit(user.id,'assignment.accepted','complaint',id);
     return { accepted: true, acceptedAt: rows[0].acceptedAt };
@@ -378,7 +457,7 @@ export class ComplaintsService implements OnModuleInit {
   }
 
   async retryAi(user: SessionUser, id: string) {
-    const rows = await this.db.query("UPDATE complaints SET ai_status='queued',ai_attempts=0 WHERE id=$1 AND ai_status IN ('manual_review','failed') RETURNING id", [id]);
+    const rows = unwrapQueryRows<{id:string}>(await this.db.query("UPDATE complaints SET ai_status='queued',ai_attempts=0 WHERE id=$1 AND ai_status IN ('manual_review','failed') RETURNING id", [id]));
     if (!rows[0]) throw new BadRequestException('Only reports awaiting manual review or with failed analysis can be retried.');
     await this.audit(user.id,'ai.retry_requested','complaint',id);
     setTimeout(() => this.drainQueue(), 50);
@@ -406,7 +485,7 @@ export class ComplaintsService implements OnModuleInit {
     this.processing = true;
     try {
       for (;;) {
-        const rows = await this.db.query(`UPDATE complaints SET ai_status='processing',ai_attempts=ai_attempts+1 WHERE id=(SELECT id FROM complaints WHERE ai_status='queued' AND ai_attempts<3 ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,title,description,category,category_confirmed,reporter_id AS "reporterId",severity,safety_impact AS "safetyImpact",infrastructure_impact AS "infrastructureImpact",created_at AS "createdAt",ST_X(location::geometry) AS longitude,ST_Y(location::geometry) AS latitude`);
+        const rows = unwrapQueryRows<Record<string, unknown>>(await this.db.query(`UPDATE complaints SET ai_status='processing',ai_attempts=ai_attempts+1 WHERE id=(SELECT id FROM complaints WHERE ai_status='queued' AND ai_attempts<3 ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING id,title,description,category,category_confirmed,reporter_id AS "reporterId",severity,safety_impact AS "safetyImpact",infrastructure_impact AS "infrastructureImpact",created_at AS "createdAt",ST_X(location::geometry) AS longitude,ST_Y(location::geometry) AS latitude`));
         const complaint = rows[0];
         if (!complaint) break;
         try { await this.processComplaint(complaint); }
@@ -554,6 +633,7 @@ export class ComplaintsService implements OnModuleInit {
   }
 
   private uploadDir(): string { return this.config.get<string>('UPLOAD_DIR', join(process.cwd(),'uploads')); }
+  private sha256(value: Buffer): string { return createHash('sha256').update(value).digest('hex'); }
   private reference(): string { return `CS-${new Date().toISOString().slice(2,10).replace(/-/g,'')}-${randomBytes(4).toString('hex').toUpperCase()}`; }
   private escapeLike(value: string): string { return value.replace(/[\\%_]/g, '\\$&'); }
   private message(error: unknown): string { return error instanceof Error ? error.message : 'unknown error'; }

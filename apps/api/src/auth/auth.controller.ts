@@ -53,7 +53,7 @@ export class AuthController {
 
   @Get('me')
   @UseGuards(AccessTokenGuard)
-  me(@CurrentUser() user: SessionUser) { return { user }; }
+  async me(@CurrentUser() user: SessionUser) { return { user: await this.auth.getUser(user.id) }; }
 
   @Get('profile')
   @UseGuards(AccessTokenGuard)

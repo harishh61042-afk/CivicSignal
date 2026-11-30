@@ -17,7 +17,7 @@ async function bootstrap(): Promise<void> {
     origin: config.get<string>('WEB_ORIGIN', 'http://localhost:5173').split(',').map((value) => value.trim()),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type'],
+    allowedHeaders: ['Content-Type','Idempotency-Key'],
   });
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true, transformOptions: { enableImplicitConversion: true } }));
   const swaggerConfig = new DocumentBuilder()

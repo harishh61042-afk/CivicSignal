@@ -13,6 +13,20 @@ CivicSignal is a locally runnable public issue reporting and municipal response 
 - Database-backed dashboards, filters and CSV exports, administrator audit log and data deletion request review.
 - Graceful AI fallback: reports can be submitted to manual review while AI is unavailable.
 
+### CivicSignal 2.0 additions
+
+- Admin PostGIS issue hotspots and persisted SLA response targets, deadlines, escalations and extensions.
+- Proximity-based field-worker task ordering, with straight-line distances clearly distinguished from road navigation.
+- Resolution-image SHA-256 integrity metadata, duplicate-image signals and a human-reviewed before/after comparison.
+- English, Telugu and Hindi navigation/report-entry translations, saved language preference and optional local voice transcription.
+- Installable app shell with account-scoped offline report drafts and idempotent retry after reconnect.
+- Authorized complaint conversations and five-second polled server-sent status events.
+- Public transparency aggregates that suppress groups smaller than five and use one-kilometre map cells.
+- Predictive maintenance summaries only when 48 months of report history support them; otherwise the app shows an insufficient-data state.
+- A shared accessible scroll-to-top control.
+
+See [FEATURE_REPORT.md](FEATURE_REPORT.md), [SECURITY.md](SECURITY.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md), and [DEMONSTRATION_GUIDE.md](DEMONSTRATION_GUIDE.md) for behavior, limits and verification. Forecasts use complaint counts as a planning proxy, not confirmed asset failures. SLA values are demonstration settings, not official service commitments.
+
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and [docs/AI_IMPLEMENTATION.md](docs/AI_IMPLEMENTATION.md) for the implemented AI scope and limits.
 
 ## Run locally on Windows with Docker Desktop
@@ -46,7 +60,9 @@ Open:
 | Swagger / OpenAPI UI | <http://localhost:3000/api/docs> |
 | Mailpit development inbox | <http://localhost:8025> |
 
-The Compose database is available to local tools on `127.0.0.1:5433` by default (`POSTGRES_HOST_PORT` can change the host port). Its database name and credentials are in the generated `.env`; keep that file private. `.\scripts\stop.ps1` stops containers and preserves named database, upload and model-cache volumes. The first start after source changes rebuilds images.
+In the current workspace, the Vite dev server uses port 5173 and the production preview uses port 5174. A fresh `.env` uses 5173 for the Compose web image; set `WEB_HOST_PORT` and add that origin to `WEB_ORIGIN` if both servers need to run at the same time. The current Docker web image needs a rebuild after npm registry access is available; the local build and preview are already current. To switch the 5174 preview to Compose later, stop the preview process first, then run `docker compose up --build -d`.
+
+The Compose database is available to local tools on `127.0.0.1:5433` by default (`POSTGRES_HOST_PORT` can change the host port). Its database name and credentials are in the generated `.env`; keep that file private. `.\scripts\stop.ps1` stops containers and preserves named database, upload and model-cache volumes. The first start after source changes rebuilds images. If a Vite dev server already uses port 5173, either keep that server with the Compose API/database services, or set `WEB_HOST_PORT=5174` and add `http://localhost:5174,http://127.0.0.1:5174` to `WEB_ORIGIN` in the ignored local `.env` before starting the Compose web container.
 
 ## Developer commands
 
@@ -74,6 +90,24 @@ python -m pytest apps/ai-service/tests
 ```
 
 The environment variable on the last run opts into downloading and invoking the actual sentence embedding model. The first run requires internet access. Detailed results and environment limits are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+
+The multilingual voice model is optional. After the AI service starts, download the local Whisper tiny model into the persistent model volume:
+
+```powershell
+docker compose exec ai-service python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='Systran/faster-whisper-tiny', local_dir='/models/voice')"
+```
+
+The report form checks availability and keeps text reporting available when the model is absent. Voice recordings are limited to 60 seconds, processed by the local AI service, and presented for review before insertion into the report.
+
+## Performance check
+
+With the API running, collect warm local response samples using:
+
+```powershell
+npm run benchmark:api
+```
+
+The script warms each endpoint 10 times, then records 60 sequential response samples for `/health` and `/analytics/public-transparency`. Results are local diagnostics, not a concurrent-load or production benchmark. See [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
 
 ## Project structure
 

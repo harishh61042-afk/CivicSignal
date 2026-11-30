@@ -53,3 +53,19 @@ describe('field assignment acceptance', () => {
     expect(query).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('complaint event stream authorization', () => {
+  const citizen={id:'citizen-2',email:'citizen@example.test',fullName:'Following Citizen',role:'citizen' as const};
+  const makeService=(query:jest.Mock)=>new ComplaintsService({query} as unknown as DataSource,{} as ConfigService,{} as PriorityService,{} as MailService);
+
+  it('allows a citizen who follows the complaint to receive its sanitized event snapshot',async()=>{
+    const query=jest.fn().mockResolvedValue([{status:'in_progress',updatedAt:new Date('2026-11-29T09:00:00Z'),reporterId:'citizen-1',assigned:false,follower:true,activityAt:new Date('2026-11-29T09:00:00Z')}]);
+    await expect(makeService(query).eventSnapshot(citizen,'complaint-1')).resolves.toMatchObject({status:'in_progress'});
+    expect(query.mock.calls[0][0]).toContain('complaint_followers');
+  });
+
+  it('denies a citizen who neither owns nor follows the complaint',async()=>{
+    const query=jest.fn().mockResolvedValue([{status:'in_progress',updatedAt:new Date(),reporterId:'citizen-1',assigned:false,follower:false,activityAt:new Date()}]);
+    await expect(makeService(query).eventSnapshot(citizen,'complaint-1')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
