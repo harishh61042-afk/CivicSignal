@@ -37,7 +37,7 @@ Administrative corrections, priority/duplicate decisions, assignment, account ac
 
 - Public transparency uses actual aggregates, suppresses groups below five and publishes one-kilometre map cells. Its response excludes citizen identity, report descriptions, photos, conversations and internal worker data.
 - The offline draft database stores report text and selected image blobs under an account ID. Session tokens are not stored in IndexedDB. Sign-out/account switching clears that account's draft records; app shell caching skips API paths.
-- Complaint conversations are scoped to the report owner, administrators and assigned workers. Message images are validated and re-encoded before being stored. See `../SECURITY.md` for limits and the current production dependency audit finding.
+- Complaint conversations are scoped to the report owner, administrators and assigned workers. Message images are validated and re-encoded before being stored. See [SECURITY.md](../../SECURITY.md) for limits and the current production dependency audit finding.
 - Status events are authorized per complaint and use five-second server polling. The project does not use a globally broadcast event channel.
 - SHA-256 evidence hashes indicate matching processed bytes; they do not prove photo origin, time or truth. Human review remains required.
 - Optional voice transcription uses a local model volume and makes the transcript editable before it enters a report. Transcription quality and privacy procedures still require operational evaluation before real community use.

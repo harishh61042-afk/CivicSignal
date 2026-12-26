@@ -24,4 +24,4 @@
 
 ### Limits
 
-Public statistics and forecasts stay suppressed when records do not meet the feature thresholds. The route plan is a proximity order, event updates are emitted from five-second polling, and translations cover only selected UI flows. See `FEATURE_REPORT.md` and `UPGRADE_PLAN.md`.
+Public statistics and forecasts stay suppressed when records do not meet the feature thresholds. The route plan is a proximity order, event updates are emitted from five-second polling, and translations cover only selected UI flows. See [FEATURE_REPORT.md](docs/project/FEATURE_REPORT.md) and [UPGRADE_PLAN.md](docs/project/UPGRADE_PLAN.md).

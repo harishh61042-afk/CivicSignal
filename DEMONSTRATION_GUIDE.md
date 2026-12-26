@@ -1,6 +1,8 @@
 # CivicSignal demonstration guide
 
-See [`docs/DEMONSTRATION_GUIDE.md`](docs/DEMONSTRATION_GUIDE.md) for the full citizen, administrator and field-worker walkthrough.
+# Demonstration Guide
+
+The full citizen, administrator, and field-worker walkthrough is in the [demonstration guide](docs/guides/DEMONSTRATION_GUIDE.md).
 
 ## Start the local project
 

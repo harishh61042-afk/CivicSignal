@@ -71,4 +71,4 @@ npm run dev:api
 npm --workspace @civicsignal/web run dev -- --host 127.0.0.1
 ```
 
-The API applies the migration on startup. For a local PostGIS installation instead of the Compose database, edit `DATABASE_URL` in the current shell after loading host settings. Run the administrator provisioning script after the API has migrated the database. A local Python environment can run image tests without database services. See `TEST_REPORT.md` for what was verifiable in the authoring environment.
+The API applies the migration on startup. For a local PostGIS installation instead of the Compose database, edit `DATABASE_URL` in the current shell after loading host settings. Run the administrator provisioning script after the API has migrated the database. A local Python environment can run image tests without database services. See [TEST_REPORT.md](../project/TEST_REPORT.md) for what was verifiable in the authoring environment.

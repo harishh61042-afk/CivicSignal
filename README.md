@@ -25,9 +25,9 @@ CivicSignal is a locally runnable public issue reporting and municipal response 
 - Predictive maintenance summaries only when 48 months of report history support them; otherwise the app shows an insufficient-data state.
 - A shared accessible scroll-to-top control.
 
-See [FEATURE_REPORT.md](FEATURE_REPORT.md), [SECURITY.md](SECURITY.md), [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md), and [DEMONSTRATION_GUIDE.md](DEMONSTRATION_GUIDE.md) for behavior, limits and verification. Forecasts use complaint counts as a planning proxy, not confirmed asset failures. SLA values are demonstration settings, not official service commitments.
+See the [feature report](docs/project/FEATURE_REPORT.md), [security policy](SECURITY.md), [performance report](docs/project/PERFORMANCE_REPORT.md), and [demonstration guide](docs/guides/DEMONSTRATION_GUIDE.md) for behavior, limits and verification. Forecasts use complaint counts as a planning proxy, not confirmed asset failures. SLA values are demonstration settings, not official service commitments.
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for diagrams and [docs/AI_IMPLEMENTATION.md](docs/AI_IMPLEMENTATION.md) for the implemented AI scope and limits.
+See the [documentation index](docs/README.md) for architecture, guides, operations, and project reports.
 
 ## Run locally on Windows with Docker Desktop
 
@@ -89,7 +89,7 @@ $env:RUN_MODEL_TESTS = '1'
 python -m pytest apps/ai-service/tests
 ```
 
-The environment variable on the last run opts into downloading and invoking the actual sentence embedding model. The first run requires internet access. Detailed results and environment limits are recorded in [TEST_REPORT.md](TEST_REPORT.md).
+The environment variable on the last run opts into downloading and invoking the actual sentence embedding model. The first run requires internet access. Detailed results and environment limits are recorded in [TEST_REPORT.md](docs/project/TEST_REPORT.md).
 
 The multilingual voice model is optional. After the AI service starts, download the local Whisper tiny model into the persistent model volume:
 
@@ -107,7 +107,7 @@ With the API running, collect warm local response samples using:
 npm run benchmark:api
 ```
 
-The script warms each endpoint 10 times, then records 60 sequential response samples for `/health` and `/analytics/public-transparency`. Results are local diagnostics, not a concurrent-load or production benchmark. See [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
+The script warms each endpoint 10 times, then records 60 sequential response samples for `/health` and `/analytics/public-transparency`. Results are local diagnostics, not a concurrent-load or production benchmark. See [PERFORMANCE_REPORT.md](docs/project/PERFORMANCE_REPORT.md).
 
 ## Project structure
 
@@ -116,10 +116,17 @@ apps/
   api/          NestJS API, migration, PostgreSQL/PostGIS queries and unit tests
   ai-service/   FastAPI, local Sentence Transformers and OpenCV pipeline
   web/          React, TypeScript, Vite and MapLibre client
-docs/           Architecture, operations, security and user guides
+docs/
+  architecture/ System architecture, API, database and AI implementation
+  guides/       Citizen, administrator, field worker and demo walkthroughs
+  operations/   Deployment and privacy/security guidance
+  project/      Plans, feature notes, test results and performance reports
+  reference/    Third-party license information
 e2e/            Playwright public journey smoke tests
 scripts/        Windows setup, start, stop, health, admin and demo commands
 ```
+
+Start at [docs/README.md](docs/README.md) for the full documentation index.
 
 ## Important deployment boundary
 

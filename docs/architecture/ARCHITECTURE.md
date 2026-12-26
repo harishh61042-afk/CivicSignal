@@ -195,4 +195,4 @@ flowchart TB
   AI --> Model[(Model cache)]
 ```
 
-Compose maps web, API, database and Mailpit to localhost; the AI service is internal to the Compose network. See [DEPLOYMENT_GUIDE.md](DEPLOYMENT_GUIDE.md) for commands and configuration.
+Compose maps web, API, database and Mailpit to localhost; the AI service is internal to the Compose network. See [DEPLOYMENT_GUIDE.md](../operations/DEPLOYMENT_GUIDE.md) for commands and configuration.

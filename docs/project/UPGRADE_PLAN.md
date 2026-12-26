@@ -34,8 +34,8 @@ The browser stores only report drafts and their selected image blobs in IndexedD
 - Existing Compose data before and after migration: 1 user, 1 complaint, 1 complaint image. The complaint's queued AI retry completed after the query result fix.
 - `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`: passed.
 - `npm run test:e2e -- --workers=1`: 5 Chromium journeys passed, including public transparency, a 390 px mobile viewport and PWA manifest icons.
-- AI service pytest: final result recorded in `TEST_REPORT.md`; actual model inference is opt-in and recorded separately.
-- `npm run benchmark:api`: 60 warm samples each for local health and public transparency are recorded in `PERFORMANCE_REPORT.md`.
+- AI service pytest: final result recorded in [TEST_REPORT.md](TEST_REPORT.md); actual model inference is opt-in and recorded separately.
+- `npm run benchmark:api`: 60 warm samples each for local health and public transparency are recorded in [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md).
 - Local API health and public transparency requests returned HTTP 200. The existing dev server at `http://localhost:5173` served the app and the live browser suite passed against it.
 
 ## Known limits and remaining verification
@@ -45,9 +45,9 @@ The browser stores only report drafts and their selected image blobs in IndexedD
 - SSE is streamed from five-second server-side polling, not a WebSocket push broker.
 - Telugu and Hindi cover navigation and report-entry strings; the entire application, validation, notification and all service content are not translated.
 - Predictive results use report counts as a proxy. There is no asset inventory, verified maintenance history or calibrated infrastructure-failure risk model.
-- Browser tests do not exercise authenticated administrator/worker workflows, offline reconnect across an actual network interruption, real microphone input, accessibility automation, or large synthetic datasets. See `TEST_REPORT.md`.
+- Browser tests do not exercise authenticated administrator/worker workflows, offline reconnect across an actual network interruption, real microphone input, accessibility automation, or large synthetic datasets. See [TEST_REPORT.md](TEST_REPORT.md).
 - `npm audit --omit=dev` reports three moderate issues in `glob`/`minimatch` through TypeORM 0.3.31. npm's forced fix is a breaking TypeORM major upgrade and was not applied.
-- The current Vite dev server is live on 5173 and a production preview from the successful local build is live on 5174. Docker web image refresh timed out at the npm registry, so the Compose web service is stopped; backend Compose services remain healthy. `WEB_HOST_PORT` is configurable. See `TEST_REPORT.md`.
+- The current Vite dev server is live on 5173 and a production preview from the successful local build is live on 5174. Docker web image refresh timed out at the npm registry, so the Compose web service is stopped; backend Compose services remain healthy. `WEB_HOST_PORT` is configurable. See [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Further work before a public deployment
 

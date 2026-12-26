@@ -45,7 +45,7 @@
 - [x] Phase 13: add unit, auth HTTP integration and public browser E2E coverage. PostGIS-backed API/analytics integration is not runnable in this environment.
 - [ ] Phase 14: install dependencies, apply migrations, run real model inference, builds and relevant tests. Real model inference, builds and available tests pass; the migration and PostGIS checks remain unexecuted.
 - [x] Phase 15: write architecture, database, API, AI, user, admin, deployment, demonstration, privacy and future-enhancement documentation.
-- [x] Phase 16: record exact verification status, known limits and local run instructions in `TEST_REPORT.md`.
+- [x] Phase 16: record exact verification status, known limits and local run instructions in [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Verification strategy
 
@@ -55,8 +55,8 @@
 - Use PostgreSQL/PostGIS integration checks for schema, spatial queries, API persistence and analytics when Docker is available.
 - Use Playwright for the principal citizen/admin/worker journey when services can be started in this environment.
 - Run at least one genuine local Sentence Transformer inference; report model download or runtime limitations instead of labeling a skipped run as passed.
-- Record commands, passed/failed/skipped checks, model verification and outstanding limitations in `TEST_REPORT.md`.
+- Record commands, passed/failed/skipped checks, model verification and outstanding limitations in [TEST_REPORT.md](TEST_REPORT.md).
 
 ## Acceptance tracking
 
-The available source checks, real local model inference, auth HTTP integration and public browser smoke tests pass. Full acceptance remains pending a Docker/PostGIS run that applies the migration and exercises the authenticated citizen, administrator and worker lifecycle against a disposable database. See `TEST_REPORT.md` for the environment constraint and dependency audit results.
+The available source checks, real local model inference, auth HTTP integration and public browser smoke tests pass. Full acceptance remains pending a Docker/PostGIS run that applies the migration and exercises the authenticated citizen, administrator and worker lifecycle against a disposable database. See [TEST_REPORT.md](TEST_REPORT.md) for the environment constraint and dependency audit results.
