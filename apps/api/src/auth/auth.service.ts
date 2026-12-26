@@ -30,6 +30,21 @@ export class AuthService {
     return user;
   }
 
+  async guestLogin(): Promise<{ user: SessionUser; accessToken: string; refreshToken: string }> {
+    const email = `guest-${randomBytes(8).toString('hex')}@civicsignal.local`;
+    const passwordHash = await argon2.hash(randomBytes(32).toString('hex'), { type: argon2.argon2id });
+    const rows = unwrapQueryRows<Record<string, unknown>>(await this.db.query(
+      `INSERT INTO users(email,password_hash,full_name,phone,role) VALUES($1,$2,$3,$4,'citizen') RETURNING id,email,full_name AS "fullName",role,preferred_language AS "preferredLanguage"`,
+      [email, passwordHash, 'Guest User', null],
+    ));
+    const user = this.toUser(rows[0]);
+    await this.db.query('INSERT INTO notification_preferences(user_id) VALUES($1)', [user.id]);
+    await this.db.query('INSERT INTO consent_records(user_id,consent_type,policy_version,granted) VALUES($1,$2,$3,true)', [user.id, 'terms', '2026-11-29']);
+    await this.db.query('INSERT INTO audit_logs(actor_id,action,entity_type,entity_id) VALUES($1,$2,$3,$1)', [user.id, 'auth.guest_login', 'user']);
+    const pair = await this.issueTokens(user);
+    return { user, ...pair };
+  }
+
   async login(dto: LoginDto, ipHash: string | null): Promise<{ user: SessionUser; accessToken: string; refreshToken: string }> {
     const email = dto.email.trim().toLowerCase();
     const rows = await this.db.query('SELECT id,email,password_hash,full_name AS "fullName",role,status,preferred_language AS "preferredLanguage" FROM users WHERE email=$1', [email]);

@@ -14,8 +14,15 @@ type Summary={total:number;pending:number;inProgress:number;resolved:number;crit
 const statusOptions=[['','All statuses'],['submitted','Submitted'],['under_review','Under review'],['verified','Verified'],['assigned','Assigned'],['in_progress','In progress'],['pending_verification','Pending verification'],['resolved','Resolved'],['blocked','Blocked'],['reopened','Reopened'],['duplicate_linked','Linked duplicate'],['rejected','Rejected']];
 const categoryNames:Record<string,string>={road_damage:'Road damage',water_leakage:'Water leakage',garbage_accumulation:'Garbage accumulation',streetlight_malfunction:'Streetlight malfunction',drainage_issue:'Drainage issue',sewage_problem:'Sewage problem',public_infrastructure_damage:'Public infrastructure damage',other:'Other municipal issue'};
 
-function MetricCard({label,value,icon:Icon,tone='teal',detail}:{label:string;value:string|number;icon:typeof Activity;tone?:string;detail?:string}){
-  return <article className="metric-card"><span className={`metric-icon metric-${tone}`}><Icon size={19}/></span><div className="metric-label">{label}</div><strong className="metric-value">{value}</strong>{detail&&<span className="metric-detail">{detail}</span>}</article>;
+function MetricCard({label,value,icon:Icon,tone='blue',detail}:{label:string;value:string|number;icon:typeof Activity;tone?:string;detail?:string}){
+  return <article className="metric-card">
+    <div className="metric-card-head">
+      <span className="metric-label">{label}</span>
+      <span className={`metric-icon metric-${tone}`}><Icon size={18}/></span>
+    </div>
+    <div className="metric-value-row"><strong className="metric-value">{value}</strong></div>
+    {detail&&<span className="metric-detail">{detail}</span>}
+  </article>;
 }
 
 function ComplaintRow({complaint}:{complaint:Complaint}){
@@ -47,8 +54,54 @@ export function DashboardPage(){
   const greeting=user?.fullName.split(' ')[0]||'there';
   return <div className="page-stack"><div className="page-heading"><div><span className="eyebrow">{isAdmin?'MUNICIPAL OPERATIONS':'CITIZEN WORKSPACE'}</span><h1>{isAdmin?'Response overview':`Good ${timeGreeting()}, ${greeting}`}</h1><p>{isAdmin?'Live report volumes, response status and priority signals from the complaint database.':'Track your reports and follow the public issues you care about.'}</p></div>{user?.role==='citizen'&&<Link className="button button-primary" to="/report"><FilePlus2 size={17}/> Report an issue</Link>}</div>
     {error&&<div className="inline-alert" role="alert"><AlertTriangle size={18}/><span>{error}</span><button onClick={()=>void load()}>Retry</button></div>}
-    {isAdmin&&summary?<div className="metrics-grid admin-metrics"><MetricCard label="Total reports" value={summary.total} icon={FilePlus2}/><MetricCard label="Awaiting action" value={summary.pending} icon={Clock3} tone="amber"/><MetricCard label="In progress" value={summary.inProgress} icon={Activity} tone="blue"/><MetricCard label="Critical, unresolved" value={summary.critical} icon={ShieldAlert} tone="red" detail="Priority decision support"/></div>:summary?<div className="metrics-grid"><MetricCard label="All reports" value={summary.total} icon={FilePlus2}/><MetricCard label="Awaiting action" value={summary.pending} icon={Clock3} tone="amber"/><MetricCard label="Being worked on" value={summary.inProgress} icon={Activity} tone="blue"/><MetricCard label="Resolved" value={summary.resolved} icon={CheckCircle2} tone="green"/></div>:null}
-    {isAdmin&&<div className="dashboard-map-panel"><div className="panel-heading"><div><h2>Issue map</h2><p>Unresolved reports in the selected 90-day window</p></div><Link to="/admin/analytics">View analytics <ArrowRight size={15}/></Link></div><MapView points={mapPoints}/><div className="map-legend"><span><i className="legend-critical"/>Critical</span><span><i className="legend-high"/>High</span><span><i className="legend-medium"/>Medium</span><span><i className="legend-low"/>Low</span></div></div>}
+    {isAdmin&&summary?<div className="metrics-grid admin-metrics"><MetricCard label="Total reports" value={summary.total} icon={FilePlus2} detail="All recorded submissions"/><MetricCard label="Awaiting action" value={summary.pending} icon={Clock3} tone="amber" detail="Pending triage or assignment"/><MetricCard label="In progress" value={summary.inProgress} icon={Activity} tone="blue" detail="Active municipal work"/><MetricCard label="Critical, unresolved" value={summary.critical} icon={ShieldAlert} tone="red" detail="Priority decision support"/></div>:summary?<div className="metrics-grid"><MetricCard label="All reports" value={summary.total} icon={FilePlus2} detail="Total in your workspace"/><MetricCard label="Awaiting action" value={summary.pending} icon={Clock3} tone="amber" detail="Queued for review"/><MetricCard label="Being worked on" value={summary.inProgress} icon={Activity} tone="blue" detail="Assigned or in progress"/><MetricCard label="Resolved" value={summary.resolved} icon={CheckCircle2} tone="green" detail="Completed with evidence"/></div>:null}
+    {summary&&<div className="bento-grid">
+      <div className="bento-span-8">
+        {isAdmin?<div className="dashboard-map-panel" style={{height:'100%',display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
+          <div>
+            <div className="panel-heading"><div><h2>Issue map &amp; status breakdown</h2><p>Unresolved reports in the selected 90-day window</p></div><Link to="/admin/analytics">View analytics <ArrowRight size={15}/></Link></div>
+            <MapView points={mapPoints}/>
+            <div className="map-legend"><span><i className="legend-critical"/>Critical</span><span><i className="legend-high"/>High</span><span><i className="legend-medium"/>Medium</span><span><i className="legend-low"/>Low</span></div>
+          </div>
+          <div className="segment-strip-card">
+            <div className="segment-strip-title">Pipeline distribution</div>
+            <div className="segment-strip-grid">
+              <div className="segment-cell"><span className="segment-cell-value">{summary.pending}</span><span className="segment-cell-label">Awaiting action</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.pending/summary.total)*100):0}%`,background:'var(--amber)'}}/></div></div>
+              <div className="segment-cell"><span className="segment-cell-value">{summary.inProgress}</span><span className="segment-cell-label">In progress</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.inProgress/summary.total)*100):0}%`,background:'var(--accent)'}}/></div></div>
+              <div className="segment-cell"><span className="segment-cell-value">{summary.resolved}</span><span className="segment-cell-label">Resolved</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.resolved/summary.total)*100):0}%`,background:'var(--green)'}}/></div></div>
+            </div>
+          </div>
+        </div>:<section className="panel" style={{height:'100%',display:'flex',flexDirection:'column',justifyContent:'space-between'}}>
+          <div className="panel-heading"><div><h2>Response pipeline</h2><p>Current distribution of reports across municipal stages</p></div><Link to="/complaints">View all <ArrowRight size={15}/></Link></div>
+          <div className="segment-strip-card" style={{marginTop:'18px'}}>
+            <div className="segment-strip-title">Status breakdown</div>
+            <div className="segment-strip-grid">
+              <div className="segment-cell"><span className="segment-cell-value">{summary.pending}</span><span className="segment-cell-label">Awaiting action</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.pending/summary.total)*100):0}%`,background:'var(--amber)'}}/></div></div>
+              <div className="segment-cell"><span className="segment-cell-value">{summary.inProgress}</span><span className="segment-cell-label">Being worked on</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.inProgress/summary.total)*100):0}%`,background:'var(--accent)'}}/></div></div>
+              <div className="segment-cell"><span className="segment-cell-value">{summary.resolved}</span><span className="segment-cell-label">Resolved</span><div className="segment-bar-track"><div className="segment-bar-fill" style={{width:`${summary.total?Math.round((summary.resolved/summary.total)*100):0}%`,background:'var(--green)'}}/></div></div>
+            </div>
+          </div>
+        </section>}
+      </div>
+      <section className="panel gauge-bento-card bento-span-4">
+        <div className="panel-heading" style={{padding:'0 0 14px',minHeight:'auto'}}><div><h2>Resolution rate</h2><p>Completed vs. total recorded reports</p></div></div>
+        <div className="gauge-wrap">
+          <svg viewBox="0 0 200 112" width="200" height="112" aria-hidden="true">
+            <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="var(--surface-muted)" strokeWidth="16" strokeLinecap="round" strokeDasharray="6 6"/>
+            <path d="M 20 100 A 80 80 0 0 1 180 100" fill="none" stroke="var(--green)" strokeWidth="16" strokeLinecap="round" strokeDasharray={`${Math.round((Math.min(100,Math.max(0,summary.resolutionRate))/100)*251)} 251`}/>
+          </svg>
+          <div className="gauge-center">
+            <strong>{summary.resolutionRate}%</strong>
+            <span>Resolved overall</span>
+          </div>
+        </div>
+        <div className="pulse-bars-list">
+          <div className="pulse-bar-row"><span>Resolved</span><div className="pulse-bar-track"><div className="pulse-bar-fill" style={{width:`${summary.total?Math.round((summary.resolved/summary.total)*100):0}%`,background:'var(--green)'}}/></div><strong>{summary.resolved}</strong></div>
+          <div className="pulse-bar-row"><span>Active</span><div className="pulse-bar-track"><div className="pulse-bar-fill" style={{width:`${summary.total?Math.round((summary.inProgress/summary.total)*100):0}%`,background:'var(--accent)'}}/></div><strong>{summary.inProgress}</strong></div>
+          <div className="pulse-bar-row"><span>Pending</span><div className="pulse-bar-track"><div className="pulse-bar-fill" style={{width:`${summary.total?Math.round((summary.pending/summary.total)*100):0}%`,background:'var(--amber)'}}/></div><strong>{summary.pending}</strong></div>
+        </div>
+      </section>
+    </div>}
     <section className="panel recent-panel"><div className="panel-heading"><div><h2>{isAdmin?'Recent issue reports':user?.role==='field_worker'?'Assigned tasks':'Recent activity'}</h2><p>{isAdmin?'Review newly submitted reports and take action.':'Your latest reports and updates.'}</p></div><Link to="/complaints">View all <ArrowRight size={15}/></Link></div>{rows.length?rows.map((row)=><ComplaintRow key={row.id} complaint={row}/>):<EmptyState title={user?.role==='field_worker'?'No assigned tasks yet':'No issue reports yet'} description={user?.role==='citizen'?'When you submit or follow an issue, it will appear here.':'New assignments and reports will appear here.'} action={user?.role==='citizen'?<Link className="button button-secondary" to="/report">Create your first report</Link>:undefined}/>}</section>
     {summary&&summary.total===0&&<p className="data-note">These values reflect the live database. A zero value means no matching reports exist for the current period.</p>}
   </div>;

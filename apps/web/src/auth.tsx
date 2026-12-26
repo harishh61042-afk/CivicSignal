@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api, type User } from './api';
 import { clearReportDrafts } from './offline-drafts';
 
-type AuthValue = { user: User | null; loading: boolean; login(email: string,password: string): Promise<User>; register(fullName: string,email: string,password: string): Promise<User>; logout(): Promise<void>; updateUser(user: User): void };
+type AuthValue = { user: User | null; loading: boolean; login(email: string,password: string): Promise<User>; register(fullName: string,email: string,password: string): Promise<User>; guestLogin(): Promise<User>; logout(): Promise<void>; updateUser(user: User): void };
 const AuthContext = createContext<AuthValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -26,10 +26,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const data = await api<{ user: User }>('/auth/register',{ method:'POST',body:JSON.stringify({fullName,email,password}) });
     setUser(data.user); return data.user;
   },[]);
+  const guestLogin = useCallback(async () => {
+    const data = await api<{ user: User }>('/auth/guest-login',{ method:'POST' });
+    if(user&&user.id!==data.user.id)await clearReportDrafts(user.id).catch(()=>undefined);
+    setUser(data.user); return data.user;
+  },[user]);
   const logout = useCallback(async () => {
     try { await api('/auth/logout',{ method:'POST' }); } finally { if(user)await clearReportDrafts(user.id).catch(()=>undefined);setUser(null); }
   },[user]);
-  const value = useMemo(() => ({ user,loading,login,register,logout,updateUser:setUser }),[user,loading,login,register,logout]);
+  const value = useMemo(() => ({ user,loading,login,register,guestLogin,logout,updateUser:setUser }),[user,loading,login,register,guestLogin,logout]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

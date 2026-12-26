@@ -32,6 +32,7 @@ const noRefreshPaths = new Set([
   '/auth/login',
   '/auth/register',
   '/auth/refresh',
+  '/auth/guest-login',
   '/auth/logout',
   '/auth/forgot-password',
   '/auth/reset-password',

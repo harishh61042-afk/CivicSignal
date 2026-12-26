@@ -12,7 +12,7 @@ export function ThemeProvider({children}:{children:ReactNode}) {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem('civicsignal-theme', theme);
     const themeColor = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-    if (themeColor) themeColor.content = theme === 'dark' ? '#1d1e1c' : '#f6f4ec';
+    if (themeColor) themeColor.content = theme === 'dark' ? '#0b1120' : '#f4f6fa';
   }, [theme]);
   const value=useMemo(()=>({theme,toggle:()=>setTheme((current)=>current==='light'?'dark':'light')}),[theme]);
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

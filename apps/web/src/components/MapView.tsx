@@ -20,9 +20,9 @@ export function MapView({points=[],value=null,selectable=false,onSelect,classNam
     instance.addControl(new NavigationControl({showCompass:false}),'top-right');
     instance.on('load',()=>{
       instance.addSource('complaints',{type:'geojson',data:{type:'FeatureCollection',features:[]},cluster:true,clusterRadius:44,clusterMaxZoom:13});
-      instance.addLayer({id:'clusters',type:'circle',source:'complaints',filter:['has','point_count'],paint:{'circle-color':'#f2d34f','circle-radius':['step',['get','point_count'],18,10,23,30,29],'circle-stroke-width':2,'circle-stroke-color':'#fffefa'}});
-      instance.addLayer({id:'cluster-count',type:'symbol',source:'complaints',filter:['has','point_count'],layout:{'text-field':['get','point_count_abbreviated'],'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':12},paint:{'text-color':'#292a27'}});
-      instance.addLayer({id:'unclustered',type:'circle',source:'complaints',filter:['!', ['has','point_count']],paint:{'circle-color':['match',['get','priority'],'critical','#b93637','high','#d58a28','medium','#99968a','#43846b'],'circle-radius':8,'circle-stroke-width':2,'circle-stroke-color':'#fffefa'}});
+      instance.addLayer({id:'clusters',type:'circle',source:'complaints',filter:['has','point_count'],paint:{'circle-color':'#2563eb','circle-radius':['step',['get','point_count'],18,10,23,30,29],'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
+      instance.addLayer({id:'cluster-count',type:'symbol',source:'complaints',filter:['has','point_count'],layout:{'text-field':['get','point_count_abbreviated'],'text-font':['Open Sans Semibold','Arial Unicode MS Bold'],'text-size':12},paint:{'text-color':'#ffffff'}});
+      instance.addLayer({id:'unclustered',type:'circle',source:'complaints',filter:['!', ['has','point_count']],paint:{'circle-color':['match',['get','priority'],'critical','#dc2626','high','#d97706','medium','#2563eb','#059669'],'circle-radius':8,'circle-stroke-width':2,'circle-stroke-color':'#ffffff'}});
       updatePoints();
       if(value) placeMarker(value.longitude,value.latitude);
     });
@@ -63,7 +63,7 @@ export function MapView({points=[],value=null,selectable=false,onSelect,classNam
   function placeMarker(longitude:number,latitude:number){
     if(!map.current)return;
     marker.current?.remove();
-    marker.current=new Marker({color:'#d9bd43'}).setLngLat([longitude,latitude]).addTo(map.current);
+    marker.current=new Marker({color:'#2563eb'}).setLngLat([longitude,latitude]).addTo(map.current);
   }
   return <div className={`map-frame ${className}`}><div ref={container} className="map-canvas" aria-label={selectable?'Select a location by clicking the map':'Map of reported public issues'} role="application" />{selectable&&<div className="map-help">Click the map to place the report pin. You can also enter coordinates below.</div>}</div>;
 }

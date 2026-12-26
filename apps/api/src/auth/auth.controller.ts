@@ -34,6 +34,17 @@ export class AuthController {
     return { user: result.user };
   }
 
+  @Post('guest-login')
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sign in as a temporary guest citizen' })
+  async guestLogin(@Res({ passthrough: true }) response: Response) {
+    const result = await this.auth.guestLogin();
+    response.cookie('access_token', result.accessToken, { ...authCookieOptions, maxAge: 15 * 60 * 1000 });
+    response.cookie('refresh_token', result.refreshToken, { ...authCookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
+    return { user: result.user };
+  }
+
   @Post('refresh')
   @HttpCode(200)
   async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
