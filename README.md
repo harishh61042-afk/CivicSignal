@@ -80,13 +80,13 @@ npm run test:e2e
 Public browser smoke tests use Vite only and do not require database services. To exercise AI image processing and real local embeddings, create and activate the Python environment:
 
 ```powershell
-py -3.13 -m venv apps/ai-service/.venv
-apps/ai-service/.venv/Scripts/Activate.ps1
-python -m pip install -r apps/ai-service/requirements-dev.txt
-python -m ruff check apps/ai-service/app apps/ai-service/tests
-python -m pytest apps/ai-service/tests
+py -3.13 -m venv backend/ai-service/.venv
+backend/ai-service/.venv/Scripts/Activate.ps1
+python -m pip install -r backend/ai-service/requirements-dev.txt
+python -m ruff check backend/ai-service/app backend/ai-service/tests
+python -m pytest backend/ai-service/tests
 $env:RUN_MODEL_TESTS = '1'
-python -m pytest apps/ai-service/tests
+python -m pytest backend/ai-service/tests
 ```
 
 The environment variable on the last run opts into downloading and invoking the actual sentence embedding model. The first run requires internet access. Detailed results and environment limits are recorded in [TEST_REPORT.md](docs/project/TEST_REPORT.md).
@@ -112,21 +112,22 @@ The script warms each endpoint 10 times, then records 60 sequential response sam
 ## Project structure
 
 ```text
-apps/
-  api/          NestJS API, migration, PostgreSQL/PostGIS queries and unit tests
+frontend/       React, TypeScript, Vite, MapLibre and client components/pages
+backend/
+  api/          NestJS API, feature modules, TypeORM migrations and unit tests
   ai-service/   FastAPI, local Sentence Transformers and OpenCV pipeline
-  web/          React, TypeScript, Vite and MapLibre client
+database/       Database ownership and migration notes; TypeORM source stays with the API
+tests/          Playwright end-to-end browser journeys
 docs/
   architecture/ System architecture, API, database and AI implementation
   guides/       Citizen, administrator, field worker and demo walkthroughs
   operations/   Deployment and privacy/security guidance
   project/      Plans, feature notes, test results and performance reports
   reference/    Third-party license information
-e2e/            Playwright public journey smoke tests
 scripts/        Windows setup, start, stop, health, admin and demo commands
 ```
 
-Start at [docs/README.md](docs/README.md) for the full documentation index.
+Start at [docs/README.md](docs/README.md) for the full documentation index. Backend unit tests remain next to their service code; browser journeys live under `tests/e2e`.
 
 ## Important deployment boundary
 

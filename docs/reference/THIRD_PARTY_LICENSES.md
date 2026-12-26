@@ -1,6 +1,6 @@
 # Third-party software, models and data
 
-This is a summary of the direct runtime libraries, models and external map data used by CivicSignal. Exact npm versions are pinned in `package-lock.json`; Python versions are pinned in `apps/ai-service/requirements.txt`. Transitive packages and container images include their own notices and must be reviewed before redistribution of a deployed artifact.
+This is a summary of the direct runtime libraries, models and external map data used by CivicSignal. Exact npm versions are pinned in `package-lock.json`; Python versions are pinned in `backend/ai-service/requirements.txt`. Transitive packages and container images include their own notices and must be reviewed before redistribution of a deployed artifact.
 
 ## Application libraries
 

@@ -57,8 +57,8 @@ Then run these commands in three separate windows:
 
 ```powershell
 # AI window
-apps/ai-service/.venv/Scripts/Activate.ps1
-uvicorn app.main:app --app-dir apps/ai-service --host 127.0.0.1 --port 8000
+backend/ai-service/.venv/Scripts/Activate.ps1
+uvicorn app.main:app --app-dir backend/ai-service --host 127.0.0.1 --port 8000
 ```
 
 ```powershell

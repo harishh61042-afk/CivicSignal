@@ -18,7 +18,7 @@ services:
     restart: unless-stopped
 
   ai-service:
-    build: ./apps/ai-service
+    build: ./backend/ai-service
     environment:
       AI_SERVICE_TOKEN: ${AI_SERVICE_TOKEN:?Run scripts/setup.ps1 to generate .env secrets}
       AI_MODEL_NAME: ${AI_MODEL_NAME:-sentence-transformers/all-MiniLM-L6-v2}
@@ -40,7 +40,7 @@ services:
   api:
     build:
       context: .
-      dockerfile: apps/api/Dockerfile
+      dockerfile: backend/api/Dockerfile
     environment:
       NODE_ENV: production
       PORT: 3000
@@ -77,7 +77,7 @@ services:
   web:
     build:
       context: .
-      dockerfile: apps/web/Dockerfile
+      dockerfile: frontend/Dockerfile
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:3000/api/v1}
         VITE_MAP_STYLE_URL: ${VITE_MAP_STYLE_URL:-}

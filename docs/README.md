@@ -2,6 +2,8 @@
 
 Use this index to find CivicSignal's architecture notes, operating guides, and project records.
 
+The source repository is arranged into `frontend/`, `backend/`, `database/`, and `tests/`. The API and AI service are separate projects inside `backend/` because they use different runtimes.
+
 ## Architecture
 
 - [System architecture](architecture/ARCHITECTURE.md)

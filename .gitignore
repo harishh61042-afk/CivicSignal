@@ -10,8 +10,8 @@ __pycache__/
 .ruff_cache/
 *.py[cod]
 *.tsbuildinfo
-apps/api/uploads/*
-!apps/api/uploads/.gitkeep
+backend/api/uploads/*
+!backend/api/uploads/.gitkeep
 model-cache/
 postgres-data/
 playwright-report/

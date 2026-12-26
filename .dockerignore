@@ -16,7 +16,7 @@ __pycache__
 **/.ruff_cache
 model-cache
 **/model-cache
-apps/api/uploads
+backend/api/uploads
 playwright-report
 test-results
 *.tsbuildinfo

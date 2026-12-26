@@ -12,7 +12,7 @@
 | `npm run test` | Passed: 10 Jest suites / 37 tests and 1 Vitest file / 1 test. Covers result unwrapping for PostgreSQL `UPDATE ... RETURNING`, refresh-session revocation, SLA locking/deduplication/deadline updates, analytics thresholds/filters, complaint message permissions, and authenticated complaint event access. |
 | `npm run build` | Passed for API and web. Vite reports a MapLibre chunk of 1,099.55 kB (304.66 kB gzip) and Recharts circular re-export warnings; see [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). |
 | `npm run test:e2e -- --workers=1` | Passed: 5 Chromium journeys on the Vite server for public home/privacy/FAQ, registration form requirements, live transparency data/suppression, a 390 px mobile transparency viewport with no horizontal overflow, and PWA manifest icon sizes. |
-| `apps/ai-service/.venv/Scripts/python.exe -m pytest -q tests` with `RUN_MODEL_TESTS=1` | Passed: 9 tests, including local sentence-embedding model inference. One upstream Starlette/AnyIO deprecation warning. |
+| `backend/ai-service/.venv/Scripts/python.exe -m pytest -q tests` with `RUN_MODEL_TESTS=1` | Passed: 9 tests, including local sentence-embedding model inference. One upstream Starlette/AnyIO deprecation warning. |
 | AI service model-free test run | Passed: 8 tests; 1 model inference test skipped unless `RUN_MODEL_TESTS=1`. |
 | `npm run benchmark:api` | Completed 60 warm samples per endpoint; latest figures and limits in [PERFORMANCE_REPORT.md](PERFORMANCE_REPORT.md). |
 | Compose database migrations | Both additive migrations applied to the existing database without a reset. Counts remained 1 user, 1 complaint and 1 complaint image. The existing queued AI retry completed after the query-result fix. |
@@ -54,10 +54,10 @@ npm run build
 npm run test:e2e -- --workers=1
 $env:E2E_BASE_URL = 'http://localhost:5174'
 npm run test:e2e -- --workers=1
-apps/ai-service/.venv/Scripts/python.exe -m pytest -q tests
+backend/ai-service/.venv/Scripts/python.exe -m pytest -q tests
 $env:RUN_MODEL_TESTS = '1'
-apps/ai-service/.venv/Scripts/python.exe -m pytest -q tests
+backend/ai-service/.venv/Scripts/python.exe -m pytest -q tests
 npm run benchmark:api
 ```
 
-Run the Python commands from `apps/ai-service`.
+Run the Python commands from `backend/ai-service`.

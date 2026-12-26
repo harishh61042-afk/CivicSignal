@@ -9,5 +9,5 @@ $databasePort = if ([string]::IsNullOrWhiteSpace($env:POSTGRES_HOST_PORT)) { '54
 $env:DATABASE_URL = $env:DATABASE_URL -replace '@postgres:\d+/', "@127.0.0.1:$databasePort/"
 $env:AI_SERVICE_URL = 'http://localhost:8000'
 $env:MAIL_HOST = '127.0.0.1'
-$env:AI_MODEL_CACHE = Join-Path $root 'apps\ai-service\model-cache'
-$env:UPLOAD_DIR = Join-Path $root 'apps\api\uploads'
+$env:AI_MODEL_CACHE = Join-Path $root 'backend\ai-service\model-cache'
+$env:UPLOAD_DIR = Join-Path $root 'backend\api\uploads'

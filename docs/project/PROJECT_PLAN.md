@@ -9,10 +9,10 @@
 
 ## Architecture
 
-- `apps/web`: React + TypeScript + Vite SPA. Typed API client, accessible responsive pages, role-aware navigation, public, citizen, administrator and worker flows. Session credentials stay in secure HttpOnly cookies.
-- `apps/api`: NestJS REST API with validation, Swagger, authentication and role/ownership authorization. TypeORM migrations target PostgreSQL/PostGIS. The API owns all database access and calls the internal AI service with timeouts.
-- `apps/ai-service`: FastAPI service. Sentence Transformers embeddings power semantic category recommendations and complaint similarity; OpenCV/Pillow perform real image validation, EXIF removal, blur assessment and perceptual hashing. Results identify model/version and limitations.
-- `apps/api/src/migrations`: PostGIS schema and initial category/department data; the API also provides a guarded local demo seeder.
+- `frontend`: React + TypeScript + Vite SPA. Typed API client, accessible responsive pages, role-aware navigation, public, citizen, administrator and worker flows. Session credentials stay in secure HttpOnly cookies.
+- `backend/api`: NestJS REST API with validation, Swagger, authentication and role/ownership authorization. TypeORM migrations target PostgreSQL/PostGIS. The API owns all database access and calls the internal AI service with timeouts.
+- `backend/ai-service`: FastAPI service. Sentence Transformers embeddings power semantic category recommendations and complaint similarity; OpenCV/Pillow perform real image validation, EXIF removal, blur assessment and perceptual hashing. Results identify model/version and limitations.
+- `backend/api/src/migrations`: PostGIS schema and initial category/department data; the API also provides a guarded local demo seeder.
 - Docker Compose runs the four core services with persistent database, upload, and model-cache volumes, health checks, and environment configuration. No paid services are required.
 - Complaint processing is resilient: submission persists first, AI failures produce a manual-review state, and users can still manage the complaint.
 
